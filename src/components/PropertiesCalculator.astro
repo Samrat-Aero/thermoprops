@@ -6,9 +6,10 @@ interface Props {
 	satTempData: SatTempRow[];
 	satPressureData: SatPressureRow[];
 	superheatedData: SuperheatedBlock[];
+	compressedLiquidData?: SuperheatedBlock[];
 }
 
-const { fluidId, satTempData, satPressureData, superheatedData } = Astro.props;
+const { fluidId, satTempData, satPressureData, superheatedData, compressedLiquidData = [] } = Astro.props;
 
 const TABLE_MIN_T = satTempData[0].T_C;
 const TABLE_MAX_T = satTempData[satTempData.length - 1].T_C;
@@ -16,6 +17,10 @@ const TABLE_MIN_P_SAT = satPressureData[0].P_MPa;
 const TABLE_MAX_P_SAT = satPressureData[satPressureData.length - 1].P_MPa;
 const TABLE_MIN_P_SH = superheatedData[0].P_MPa;
 const TABLE_MAX_P_SH = superheatedData[superheatedData.length - 1].P_MPa;
+
+const hasCompressedLiquid = compressedLiquidData.length > 0;
+const TABLE_MIN_P_CL = hasCompressedLiquid ? compressedLiquidData[0].P_MPa : 0;
+const TABLE_MAX_P_CL = hasCompressedLiquid ? compressedLiquidData[compressedLiquidData.length - 1].P_MPa : 0;
 ---
 
 <div class="overflow-hidden rounded-lg border border-border bg-surface shadow-sm">
@@ -41,6 +46,19 @@ const TABLE_MAX_P_SH = superheatedData[superheatedData.length - 1].P_MPa;
 		>
 			Superheated
 		</button>
+		{hasCompressedLiquid && (
+			<button
+				type="button"
+				role="tab"
+				id="tab-compressedliquid"
+				aria-selected="false"
+				aria-controls="panel-compressedliquid"
+				tabindex="-1"
+				class="tab-button rounded-t-md border border-b-0 border-transparent px-4 py-2 text-sm font-medium text-text-muted transition-colors duration-150 ease-out hover:text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+			>
+				Compressed Liquid
+			</button>
+		)}
 		<button
 			type="button"
 			role="tab"
@@ -159,6 +177,60 @@ const TABLE_MAX_P_SH = superheatedData[superheatedData.length - 1].P_MPa;
 			</button>
 		</form>
 	</div>
+
+	<!-- Compressed liquid panel -->
+	{hasCompressedLiquid && (
+		<div id="panel-compressedliquid" role="tabpanel" aria-labelledby="tab-compressedliquid" class="hidden px-6 py-6">
+			<form id="cl-form" novalidate class="flex flex-col gap-4 sm:flex-row sm:items-end">
+				<div class="flex-1">
+					<label for="cl-pressure-input" class="block text-sm font-medium">Pressure</label>
+					<div class="mt-1 flex items-center gap-2">
+						<input
+							id="cl-pressure-input"
+							name="pressure"
+							type="number"
+							inputmode="decimal"
+							step="any"
+							min={TABLE_MIN_P_CL}
+							max={TABLE_MAX_P_CL}
+							placeholder="e.g. 10…"
+							required
+							aria-describedby="cl-pressure-range-hint cl-error"
+							class="w-full rounded-md border border-border bg-bg px-3 py-2 font-mono text-base text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+						/>
+						<span class="font-mono text-sm text-text-muted">MPa</span>
+					</div>
+					<p id="cl-pressure-range-hint" class="mt-1 text-xs text-text-muted">Valid range: {TABLE_MIN_P_CL} MPa to {TABLE_MAX_P_CL} MPa</p>
+				</div>
+				<div class="flex-1">
+					<label for="cl-temperature-input" class="block text-sm font-medium">Temperature</label>
+					<div class="mt-1 flex items-center gap-2">
+						<input
+							id="cl-temperature-input"
+							name="temperature"
+							type="number"
+							inputmode="decimal"
+							step="any"
+							placeholder="e.g. 100…"
+							required
+							aria-describedby="cl-temperature-range-hint cl-error"
+							class="w-full rounded-md border border-border bg-bg px-3 py-2 font-mono text-base text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+						/>
+						<span class="font-mono text-sm text-text-muted">&deg;C</span>
+					</div>
+					<p id="cl-temperature-range-hint" class="mt-1 text-xs text-text-muted">
+						Must be at or below the saturation temperature for the given P (or the table's max T for supercritical P)
+					</p>
+				</div>
+				<button
+					type="submit"
+					class="rounded-md bg-primary px-5 py-2 font-medium text-primary-foreground transition-colors duration-150 ease-out hover:bg-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+				>
+					Calculate
+				</button>
+			</form>
+		</div>
+	)}
 
 	<!-- Two-phase mixture panel -->
 	<div id="panel-twophase" role="tabpanel" aria-labelledby="tab-twophase" class="hidden px-6 py-6">
@@ -318,7 +390,12 @@ const TABLE_MAX_P_SH = superheatedData[superheatedData.length - 1].P_MPa;
 	type="application/json"
 	id="properties-data"
 	is:inline
-	set:html={JSON.stringify({ satTemp: satTempData, satPressure: satPressureData, superheated: superheatedData })}
+	set:html={JSON.stringify({
+		satTemp: satTempData,
+		satPressure: satPressureData,
+		superheated: superheatedData,
+		compressedLiquid: compressedLiquidData,
+	})}
 ></script>
 
 <script>
@@ -336,11 +413,13 @@ const TABLE_MAX_P_SH = superheatedData[superheatedData.length - 1].P_MPa;
 		satTemp: SatTempRow[];
 		satPressure: SatPressureRow[];
 		superheated: SuperheatedBlock[];
+		compressedLiquid: SuperheatedBlock[];
 	};
 
 	const satTempTable = fluidData.satTemp;
 	const satPressureTable = fluidData.satPressure;
 	const superheatedTable = fluidData.superheated;
+	const compressedLiquidTable = fluidData.compressedLiquid ?? [];
 
 	const TABLE_MIN_T = satTempTable[0].T_C;
 	const TABLE_MAX_T = satTempTable[satTempTable.length - 1].T_C;
@@ -348,6 +427,10 @@ const TABLE_MAX_P_SH = superheatedData[superheatedData.length - 1].P_MPa;
 	const TABLE_MAX_P_SAT = satPressureTable[satPressureTable.length - 1].P_MPa;
 	const TABLE_MIN_P_SH = superheatedTable[0].P_MPa;
 	const TABLE_MAX_P_SH = superheatedTable[superheatedTable.length - 1].P_MPa;
+
+	const hasCompressedLiquid = compressedLiquidTable.length > 0;
+	const TABLE_MIN_P_CL = hasCompressedLiquid ? compressedLiquidTable[0].P_MPa : 0;
+	const TABLE_MAX_P_CL = hasCompressedLiquid ? compressedLiquidTable[compressedLiquidTable.length - 1].P_MPa : 0;
 
 	type PropertyMeta = { label: string; unit: string; decimals: number };
 
@@ -452,13 +535,20 @@ const TABLE_MAX_P_SH = superheatedData[superheatedData.length - 1].P_MPa;
 	const bracketRowsBody = document.getElementById('properties-bracket-rows-body') as HTMLElement;
 
 	// --- Tabs ---
+	// Tab order matches TAB_PARAM_ORDER below; tabs without a matching DOM
+	// element (e.g. compressedliquid on fluids with no compressed-liquid
+	// table) are filtered out rather than assumed present.
 
-	const tabs = [
-		{ tab: document.getElementById('tab-saturated')!, panel: document.getElementById('panel-saturated')! },
-		{ tab: document.getElementById('tab-superheated')!, panel: document.getElementById('panel-superheated')! },
-		{ tab: document.getElementById('tab-twophase')!, panel: document.getElementById('panel-twophase')! },
-		{ tab: document.getElementById('tab-known')!, panel: document.getElementById('panel-known')! },
-	];
+	const TAB_NAMES = ['saturated', 'superheated', 'compressedliquid', 'twophase', 'known'] as const;
+
+	const tabs = TAB_NAMES.map((name) => ({
+		name,
+		tab: document.getElementById(`tab-${name}`),
+		panel: document.getElementById(`panel-${name}`),
+	})).filter(
+		(entry): entry is { name: (typeof TAB_NAMES)[number]; tab: HTMLElement; panel: HTMLElement } =>
+			entry.tab !== null && entry.panel !== null
+	);
 
 	function selectTab(index: number) {
 		tabs.forEach(({ tab, panel }, i) => {
@@ -488,11 +578,9 @@ const TABLE_MAX_P_SH = superheatedData[superheatedData.length - 1].P_MPa;
 		});
 	});
 
-	const TAB_PARAM_ORDER = ['saturated', 'superheated', 'twophase', 'known'] as const;
-
 	function initialTabIndexFromURL(): number {
 		const requested = new URLSearchParams(window.location.search).get('tab');
-		const index = TAB_PARAM_ORDER.findIndex((name) => name === requested);
+		const index = tabs.findIndex(({ name }) => name === requested);
 		return index === -1 ? 0 : index;
 	}
 
@@ -666,6 +754,66 @@ const TABLE_MAX_P_SH = superheatedData[superheatedData.length - 1].P_MPa;
 
 		resultsBox.classList.remove('hidden');
 	});
+
+	// --- Compressed liquid tab (only present when hasCompressedLiquid) ---
+
+	const clForm = document.getElementById('cl-form') as HTMLFormElement | null;
+
+	if (clForm) {
+		const clPressureInput = document.getElementById('cl-pressure-input') as HTMLInputElement;
+		const clTemperatureInput = document.getElementById('cl-temperature-input') as HTMLInputElement;
+
+		clForm.addEventListener('submit', (event) => {
+			event.preventDefault();
+			clearError();
+
+			const rawP = clPressureInput.value.trim();
+			const rawT = clTemperatureInput.value.trim();
+			const P = Number(rawP);
+			const T = Number(rawT);
+
+			if (rawP === '' || Number.isNaN(P) || rawT === '' || Number.isNaN(T)) {
+				showError('Enter a numeric pressure and temperature.');
+				return;
+			}
+
+			if (P < TABLE_MIN_P_CL || P > TABLE_MAX_P_CL) {
+				showError(`Pressure must be between ${TABLE_MIN_P_CL} MPa and ${TABLE_MAX_P_CL} MPa (compressed-liquid reference range).`);
+				return;
+			}
+
+			let result;
+			try {
+				result = bilinearInterpolate(compressedLiquidTable, P, T);
+			} catch (error) {
+				if (error instanceof RangeError) {
+					showError("This state isn't covered by the tabulated compressed-liquid data.");
+					return;
+				}
+				throw error;
+			}
+
+			const isExact = result.pFraction === 0 && result.lowerP.fraction === 0 && result.upperP.fraction === 0;
+
+			renderResultsGrid(SUPERHEATED_TARGET_KEYS.map((key) => resultTile(key, result.values[key], isExact)));
+
+			fractionNote.textContent = isExact
+				? `Exact match at P = ${result.lowerP.block.P_MPa} MPa, T = ${result.lowerP.lowerRow.T_C}°C — values read directly from the compressed-liquid reference data, no interpolation needed.`
+				: `P fraction = ${result.pFraction.toFixed(4)} between P = ${result.lowerP.block.P_MPa} MPa and P = ${result.upperP.block.P_MPa} MPa. T fraction = ${result.lowerP.fraction.toFixed(4)} at the lower P column, ${result.upperP.fraction.toFixed(4)} at the upper P column.`;
+
+			renderBracketTable(
+				[
+					{ header: `P=${result.lowerP.block.P_MPa} MPa<br />T=${result.lowerP.lowerRow.T_C}&deg;C`, row: asRow(result.lowerP.lowerRow) },
+					{ header: `P=${result.lowerP.block.P_MPa} MPa<br />T=${result.lowerP.upperRow.T_C}&deg;C`, row: asRow(result.lowerP.upperRow) },
+					{ header: `P=${result.upperP.block.P_MPa} MPa<br />T=${result.upperP.lowerRow.T_C}&deg;C`, row: asRow(result.upperP.lowerRow) },
+					{ header: `P=${result.upperP.block.P_MPa} MPa<br />T=${result.upperP.upperRow.T_C}&deg;C`, row: asRow(result.upperP.upperRow) },
+				],
+				[...SUPERHEATED_TARGET_KEYS]
+			);
+
+			resultsBox.classList.remove('hidden');
+		});
+	}
 
 	// --- Two-phase mixture tab ---
 

@@ -1,27 +1,46 @@
 ---
 import Layout from '../layouts/Layout.astro';
+
+const fluids = [
+	{
+		name: 'Steam',
+		subtitle: 'Water — saturated, superheated, compressed liquid & two-phase',
+		href: '/steam/properties',
+	},
+	{
+		name: 'R-134a',
+		subtitle: 'Refrigerant — saturated, superheated & two-phase',
+		href: '/r134a/properties',
+	},
+];
 ---
 
 <Layout
-	title="R-134a Property Reference"
-	description="Interactive R-134a property reference and interpolation tool for engineering students, covering saturated, superheated, and two-phase states."
+	title="Property Tables & Interpolation Calculators"
+	description="Interactive property tables and interpolation calculators for thermodynamics — steam and R-134a, with saturated, superheated, and two-phase lookups."
 >
 	<div class="flex flex-col items-start gap-6 py-12">
 		<h1 class="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
 			thermoprops<span class="text-text-muted">.com</span>
 		</h1>
 		<p class="max-w-2xl text-lg text-text-muted">
-			An interactive R-134a property reference and interpolation tool for engineering
-			students. Look up saturated, superheated, and two-phase states, or find a state
-			from a known property — every result shows the bracketing rows and interpolation
-			fraction used to compute it, with values cross-verified against standard
-			thermodynamic references.
+			The tables in your textbook, made interactive — every answer shows the rows and the
+			interpolation, exactly as you'd compute it by hand.
 		</p>
-		<a
-			href="/r134a/properties"
-			class="rounded-md bg-primary px-6 py-3 text-base font-medium text-primary-foreground transition-colors duration-150 ease-out hover:bg-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-		>
-			Open the Property Finder
-		</a>
+
+		<div class="grid w-full gap-4 sm:grid-cols-2">
+			{
+				fluids.map(({ name, subtitle, href }) => (
+					<a
+						href={href}
+						class="flex flex-col gap-2 rounded-lg border border-border bg-surface px-6 py-5 shadow-sm transition-colors duration-150 ease-out hover:border-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+					>
+						<span class="font-display text-xl font-semibold tracking-tight">{name}</span>
+						<span class="text-sm text-text-muted">{subtitle}</span>
+						<span class="mt-2 text-sm font-medium text-primary">Open the Property Finder &rarr;</span>
+					</a>
+				))
+			}
+		</div>
 	</div>
 </Layout>

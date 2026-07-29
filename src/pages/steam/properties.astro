@@ -1,0 +1,52 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import PropertiesCalculator from '../../components/PropertiesCalculator.astro';
+import type { SatTempRow, SatPressureRow, SuperheatedBlock } from '../../lib/interpolation';
+import satTempDataRaw from '../../data/water/sat-temp.json';
+import satPressureDataRaw from '../../data/water/sat-pressure.json';
+import superheatedDataRaw from '../../data/water/superheated.json';
+import compressedLiquidDataRaw from '../../data/water/compressed-liquid.json';
+
+const satTempData = satTempDataRaw as SatTempRow[];
+const satPressureData = satPressureDataRaw as SatPressureRow[];
+const superheatedData = superheatedDataRaw as SuperheatedBlock[];
+
+// The source compressed-liquid table lists the Sat. row first within each
+// pressure block, then ascending printed temperatures (see water/meta.json) —
+// re-sort by T_C ascending here so the shared bilinear interpolation engine
+// (which assumes ascending order) can bracket correctly. The JSON file itself
+// keeps the source's original row order for fidelity.
+const compressedLiquidData = (compressedLiquidDataRaw as SuperheatedBlock[]).map((block) => ({
+	...block,
+	rows: [...block.rows].sort((a, b) => a.T_C - b.T_C),
+}));
+---
+
+<Layout
+	title="Steam Property Finder"
+	description="Look up saturated, superheated, compressed-liquid, and two-phase steam/water properties, or find a state from a known property, with full interpolation detail."
+>
+	<div class="mb-6">
+		<h1 class="font-display text-3xl font-semibold tracking-tight">Steam Property Finder</h1>
+		<p class="mt-2 max-w-2xl text-text-muted">
+			Choose a lookup mode: saturated properties by temperature or pressure, superheated
+			properties by pressure and temperature, compressed (subcooled) liquid properties,
+			two-phase mixture properties from quality, or find a superheated state from a known
+			property (h, s, u, or v). Values not present in the table are found by linear
+			interpolation between the nearest rows.
+		</p>
+	</div>
+
+	<PropertiesCalculator
+		fluidId="steam"
+		satTempData={satTempData}
+		satPressureData={satPressureData}
+		superheatedData={superheatedData}
+		compressedLiquidData={compressedLiquidData}
+	/>
+
+	<p class="mt-6 max-w-2xl text-sm text-text-muted">
+		Looking for a different fluid? <a href="/" class="text-primary hover:underline">Back to all fluids</a>
+		&middot; <a href="/r134a/properties" class="text-primary hover:underline">R-134a Property Finder</a>
+	</p>
+</Layout>

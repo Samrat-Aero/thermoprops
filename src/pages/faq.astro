@@ -12,6 +12,23 @@ const faqs = [
 			measured data rather than solving a real-gas equation of state.`,
 	},
 	{
+		question: 'What is a compressed (subcooled) liquid state, and why does steam have a table for it?',
+		answer: `A compressed liquid is water held at a pressure higher than the saturation
+			pressure for its temperature — it stays liquid rather than boiling. This matters most
+			in Rankine-cycle boiler feedwater calculations, where the pump raises the liquid to a
+			high pressure before it enters the boiler. R-134a's tables don't include a
+			compressed-liquid region in this tool because that state is rarely looked up in a
+			typical RAC course; steam's is, so it gets its own tab.`,
+	},
+	{
+		question: 'Why do my steam table values differ slightly from my textbook?',
+		answer: `Small differences (typically well under 1%) come from rounding in the original
+			printed tables and from which reference state a given source uses for zero enthalpy
+			and entropy — not from an error in either source. As long as you're computing a
+			difference (Δh, Δs) between two states from the same table, these offsets cancel out
+			and don't affect your answer.`,
+	},
+	{
 		question: "What's the difference between saturated, superheated, and two-phase states?",
 		answer: `A saturated state is where liquid and vapor can coexist at a given
 			temperature/pressure pair — the boiling point at that pressure. A two-phase
@@ -47,10 +64,11 @@ const faqs = [
 			and interpolation fraction for exactly this reason), not to bypass it.`,
 	},
 	{
-		question: 'Will more refrigerants or property tables (steam, ammonia, etc.) be added?',
-		answer: `Possibly. R-134a's saturated, superheated, and two-phase tables are the
-			current scope. Steam, ammonia, and other refrigerants are natural extensions if
-			there's demand, but nothing beyond R-134a is built yet.`,
+		question: 'Will more fluids (ammonia, CO2, other refrigerants) be added?',
+		answer: `Possibly. Steam and R-134a are the current scope, each covering saturated,
+			superheated, and two-phase states (steam adds compressed liquid). Ammonia and other
+			refrigerants are natural extensions if there's demand, but nothing beyond these two
+			fluids is built yet.`,
 	},
 ];
 ---
