@@ -77,6 +77,8 @@ Priority order for thermoprops (based on curriculum relevance + search volume + 
 
 **IMPORTANT schema note:** different sources use different reference states (textbook R-134a tables vs ASHRAE convention may differ in absolute h and s values while Δh, Δs match). NEVER mix reference states within one fluid's dataset. Document the reference state per fluid in the JSON metadata.
 
+Second data source acquired: Arora, Refrigeration and Air Conditioning, 3rd ed., Appendix B — covers R717, R744, R22, R410A (planned) plus R290, R600a, R404A, R407C, R507A, R123, R245fa (bonus additions to prioritize after the core four)
+
 ---
 
 ## 4. COMPETITIVE LANDSCAPE (researched July 2026)
