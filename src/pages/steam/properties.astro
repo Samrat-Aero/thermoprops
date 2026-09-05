@@ -20,12 +20,28 @@ const compressedLiquidData = (compressedLiquidDataRaw as SuperheatedBlock[]).map
 	...block,
 	rows: [...block.rows].sort((a, b) => a.T_C - b.T_C),
 }));
+
+const pageDescription =
+	'Look up saturated steam tables, superheated steam properties, compressed liquid states, with linear interpolation and bracketing rows shown.';
+
+const jsonLd = {
+	'@context': 'https://schema.org',
+	'@type': 'WebApplication',
+	name: 'Steam Tables — Interactive Interpolation Tool',
+	description: pageDescription,
+	applicationCategory: 'EducationalApplication',
+	operatingSystem: 'Any',
+	offers: {
+		'@type': 'Offer',
+		price: '0',
+		priceCurrency: 'USD',
+	},
+};
 ---
 
-<Layout
-	title="Steam Property Finder"
-	description="Look up saturated, superheated, compressed-liquid, and two-phase steam/water properties, or find a state from a known property, with full interpolation detail."
->
+<Layout title="Steam Tables — Interactive Interpolation Tool" description={pageDescription}>
+	<script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+
 	<div class="mb-6">
 		<h1 class="font-display text-3xl font-semibold tracking-tight">Steam Property Finder</h1>
 		<p class="mt-2 max-w-2xl text-text-muted">
