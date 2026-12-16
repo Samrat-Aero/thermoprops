@@ -5,6 +5,9 @@ import r22Sh from '../data/r22/superheated.json';
 import r32Temp from '../data/r32/sat-temp.json';
 import r32Pres from '../data/r32/sat-pressure.json';
 import r32Sh from '../data/r32/superheated.json';
+import co2Temp from '../data/co2/sat-temp.json';
+import co2Pres from '../data/co2/sat-pressure.json';
+import co2Sh from '../data/co2/superheated.json';
 
 interface SatRow {
   T_C?: number; P_sat_MPa?: number; P_MPa?: number;
@@ -58,8 +61,32 @@ const R32_SH: NistSh[] = [
   [3.0, 140, 0.98781, 580.18, 638.56, 2.3363],
 ];
 
+const CO2_SAT: NistSat[] = [
+  [-55, 0.55397, 26.65, 82.619, 83.091, 0.53524, 0.33341, 393.23, 430.99, 2.13],
+  [-50, 0.68234, 26.234, 92.352, 92.943, 0.57939, 0.40729, 394.61, 432.68, 2.1018],
+  [-40, 1.0045, 25.368, 112.0, 112.9, 0.66564, 0.59352, 396.87, 435.32, 2.0485],
+  [-35, 1.2024, 24.914, 121.95, 123.05, 0.70794, 0.7093, 397.71, 436.23, 2.023],
+  [-25, 1.6827, 23.953, 142.2, 143.79, 0.79141, 0.99705, 398.71, 437.06, 1.9732],
+  [-20, 1.9696, 23.442, 152.54, 154.45, 0.83283, 1.1747, 398.79, 436.89, 1.9485],
+  [-10, 2.6487, 22.334, 173.83, 176.52, 0.91571, 1.6175, 397.93, 435.14, 1.8985],
+  [-5, 3.0459, 21.727, 184.86, 188.05, 0.95756, 1.8941, 396.84, 433.38, 1.8725],
+  [5, 3.9695, 20.36, 208.07, 212.5, 1.0434, 2.6044, 392.85, 427.48, 1.8163],
+  [10, 4.5022, 19.567, 220.5, 225.73, 1.0884, 3.0711, 389.57, 422.88, 1.7847],
+  [20, 5.7291, 17.573, 248.46, 255.87, 1.1877, 4.4127, 378.36, 407.87, 1.7062],
+  [25, 6.4342, 16.144, 265.73, 274.78, 1.2485, 5.5154, 367.92, 394.43, 1.6498],
+];
+const CO2_SH: NistSh[] = [
+  [1.0, 0, 0.47346, 426.05, 474.04, 2.2028], [1.0, 40, 0.40148, 454.36, 510.96, 2.3289], [1.0, 80, 0.35055, 483.32, 548.14, 2.4406],
+  [1.0, 120, 0.31195, 513.28, 586.12, 2.5425], [1.0, 160, 0.28144, 544.33, 625.07, 2.6368], [1.0, 200, 0.25659, 576.46, 665.02, 2.725],
+  [5.0, 40, 2.5688, 422.9, 467.13, 1.92], [5.0, 80, 2.0049, 461.87, 518.54, 2.0749], [5.0, 120, 1.6954, 496.83, 563.84, 2.1965],
+  [5.0, 160, 1.486, 530.96, 607.41, 2.302], [5.0, 200, 1.3306, 565.2, 650.58, 2.3974],
+  [10.0, 40, 14.283, 297.13, 313.04, 1.3563], [10.0, 80, 5.0353, 425.72, 470.85, 1.8384], [10.0, 120, 3.8016, 473.09, 532.86, 2.0052],
+  [10.0, 160, 3.1793, 512.9, 584.37, 2.1301], [10.0, 200, 2.7751, 550.51, 632.39, 2.2362],
+];
+
 const FLUIDS = [
   { id: 'r22', M: 86.4689, temp: r22Temp as SatRow[], pres: r22Pres as SatRow[], sh: r22Sh as Block[], nistSat: R22_SAT, nistSh: R22_SH },
+  { id: 'co2', M: 44.0098, temp: co2Temp as SatRow[], pres: co2Pres as SatRow[], sh: co2Sh as Block[], nistSat: CO2_SAT, nistSh: CO2_SH },
   { id: 'r32', M: 52.024, temp: r32Temp as SatRow[], pres: r32Pres as SatRow[], sh: r32Sh as Block[], nistSat: R32_SAT, nistSh: R32_SH },
 ];
 
@@ -131,7 +158,8 @@ for (const f of FLUIDS) {
   describe(`${f.id} superheated grid`, () => {
     it('Sat. row first; T, h, s, v ascend along each block; v falls with P at fixed T', () => {
       for (const b of f.sh) {
-        expect(b.rows[0].T_C).toBeCloseTo(b.T_sat_C, 2);
+        // Supercritical blocks (P > 7.3773 MPa for CO2) have no Sat. row; T_sat_C is the critical-temperature sentinel.
+        if (b.P_MPa < 7.3773) expect(b.rows[0].T_C).toBeCloseTo(b.T_sat_C, 2);
         for (let i = 1; i < b.rows.length; i++) {
           expect(b.rows[i].T_C).toBeGreaterThan(b.rows[i - 1].T_C);
           expect(b.rows[i].h_kJkg).toBeGreaterThan(b.rows[i - 1].h_kJkg);

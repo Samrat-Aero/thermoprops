@@ -19,6 +19,11 @@ FLUIDS = {
     'r32': dict(cp='R32', name='R-32', tmin=-60, tmax=75,
         P=[0.07, 0.08, 0.10, 0.15, 0.20, 0.30, 0.40, 0.50, 0.60, 0.80, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.4],
         SH=[0.10, 0.20, 0.40, 0.60, 0.80, 1.0, 1.4, 1.8, 2.2, 2.6, 3.0, 3.5, 4.0, 4.5]),
+    'co2': dict(cp='CO2', name='R-744 (CO2)', tmin=-55, tmax=30,
+        P=[0.6, 0.7, 0.8, 0.9, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.5, 7.0, 7.2],
+        SH=[0.6, 0.8, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.5, 7.0,
+            7.4, 7.5, 8.0, 8.5, 9.0, 9.5, 10.0, 11.0, 12.0, 14.0, 16.0, 20.0],
+        grid=[-40, -30, -20, -10, 0, 10, 20, 30, 35, 40, 45, 50, 60, 70, 80, 100, 120, 140, 160, 180, 200]),
     # R-1234yf held back: NIST's free WebBook has no fluid data page for it, so no independent check yet.
     #     'r1234yf': dict(cp='R1234yf', name='R-1234yf', tmin=-50, tmax=90,
     #         P=[0.05, 0.06, 0.08, 0.10, 0.15, 0.20, 0.25, 0.30, 0.40, 0.50, 0.60, 0.80, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.4, 2.8, 3.0],
@@ -58,11 +63,20 @@ for fid, c in FLUIDS.items():
         P = P_MPa * 1e6; T = CP.PropsSI('T', 'P', P, 'Q', 0, F)
         sp.append({'P_MPa': P_MPa, 'T_sat_C': r(T - K, 2), **sat_row(sat_props(F, T, P))})
     sh = []
+    grid = c.get('grid', T_GRID)
+    Pc = CP.PropsSI('pcrit', F); Tc = CP.PropsSI('Tcrit', F)
     for P_MPa in c['SH']:
-        P = P_MPa * 1e6; Ts = CP.PropsSI('T', 'P', P, 'Q', 1, F); s = sat_props(F, Ts, P)
-        rows = [{'T_C': r(Ts - K, 2), 'v_m3kg': sig(s['vg']), 'u_kJkg': r(s['ug'], 2), 'h_kJkg': r(s['hg'], 2), 's_kJkgK': r(s['sg'], 4)}]
-        for T_C in T_GRID:
+        P = P_MPa * 1e6
+        if P >= Pc:
+            # supercritical pressure: no saturation state; T_sat_C is the critical temperature as a documented sentinel
+            # (same convention as the steam table); rows start at 35 C, above the critical temperature.
+            Ts = Tc; rows = []; start = 35
+        else:
+            Ts = CP.PropsSI('T', 'P', P, 'Q', 1, F); s = sat_props(F, Ts, P); start = None
+            rows = [{'T_C': r(Ts - K, 2), 'v_m3kg': sig(s['vg']), 'u_kJkg': r(s['ug'], 2), 'h_kJkg': r(s['hg'], 2), 's_kJkgK': r(s['sg'], 4)}]
+        for T_C in grid:
             if T_C + K <= Ts + 1e-9: continue
+            if start is not None and T_C < start: continue
             T = T_C + K
             rows.append({'T_C': float(T_C), 'v_m3kg': sig(1 / CP.PropsSI('D', 'T', T, 'P', P, F)),
                          'u_kJkg': r(CP.PropsSI('U', 'T', T, 'P', P, F) / 1e3, 2),

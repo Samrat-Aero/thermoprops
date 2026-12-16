@@ -64,7 +64,7 @@ const faqs = [
 			and interpolation fraction for exactly this reason), not to bypass it.`,
 	},
 	{
-		question: 'Why do my refrigerant table values (ammonia, R-22, R-32) differ from my textbook?',
+		question: 'Why do my refrigerant table values (ammonia, R-22, R-32, CO2) differ from my textbook?',
 		answer: `Two usual reasons. First, reference state: these refrigerant tables use the IIR
 			convention (h = 200 kJ/kg and s = 1 kJ/(kg·K) for saturated liquid at 0°C). If your
 			textbook sets h and s to zero at another state, every h and s is shifted by a
@@ -75,10 +75,10 @@ const faqs = [
 			still interpolates linearly between the rows shown.`,
 	},
 	{
-		question: 'Will more fluids (CO2, R-410A, R-1234yf) be added?',
-		answer: `Possibly. Steam, R-134a, ammonia (R-717), R-22 and R-32 are the current scope, each covering
-			saturated, superheated, and two-phase states (steam adds compressed liquid). CO2, R-410A
-			and R-1234yf are natural extensions, but nothing beyond these five fluids is built yet.`,
+		question: 'Will more fluids (R-410A, R-1234yf) be added?',
+		answer: `Possibly. Steam, R-134a, ammonia (R-717), R-22, R-32 and CO2 (R-744) are the current scope, each covering
+			saturated, superheated, and two-phase states (steam adds compressed liquid). R-410A
+			and R-1234yf are natural extensions, but nothing beyond these six fluids is built yet.`,
 	},
 ];
 ---
