@@ -1,0 +1,99 @@
+---
+interface Props {
+	chartKind: 'hs' | 'ph';
+}
+const { chartKind } = Astro.props;
+const title = chartKind === 'hs' ? 'Mollier chart (h–s)' : 'Pressure–enthalpy chart (P–h)';
+---
+
+<section id="state-chart" data-kind={chartKind} class="mt-6 hidden rounded-md border border-border">
+	<div class="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+		<h2 class="font-display text-base font-semibold">{title}</h2>
+		<div id="state-chart-views" class="hidden gap-2" role="group" aria-label="Chart view">
+			<button type="button" data-view="region" class="rounded-md border border-border px-3 py-1 text-xs font-medium transition-colors duration-150 ease-out">Vapour region</button>
+			<button type="button" data-view="full" class="rounded-md border border-border px-3 py-1 text-xs font-medium transition-colors duration-150 ease-out">Full chart</button>
+		</div>
+	</div>
+	<div class="px-4 py-4">
+		<div id="state-chart-canvas" class="w-full"></div>
+		<p id="state-chart-readout" class="mt-2 h-5 font-mono text-xs text-text-muted" aria-hidden="true"></p>
+		<p class="mt-2 text-xs text-text-muted">
+			Orange marker = your looked-up state. Bold curve = saturation dome; thin lines =
+			{chartKind === 'hs' ? 'constant-pressure lines' : 'constant-temperature lines'} drawn
+			from the table rows. This is a visual aid for locating the state &mdash; read numbers from
+			the results above, not from the chart.
+		</p>
+	</div>
+</section>
+
+<script>
+	import { buildChartModel, renderChart, insideBounds, statePointXY, type ChartModel, type ChartView, type StatePoint } from '../lib/chart';
+	import type { SatTempRow, SuperheatedBlock } from '../lib/interpolation';
+
+	const root = document.getElementById('state-chart') as HTMLElement | null;
+	const dataIsland = document.getElementById('properties-data') as HTMLScriptElement | null;
+	if (root && dataIsland) {
+		const kind = root.dataset.kind as 'hs' | 'ph';
+		const data = JSON.parse(dataIsland.textContent!) as { satTemp: SatTempRow[]; superheated: SuperheatedBlock[] };
+		const model: ChartModel = buildChartModel(kind, data.satTemp, data.superheated);
+		const canvas = document.getElementById('state-chart-canvas') as HTMLElement;
+		const readout = document.getElementById('state-chart-readout') as HTMLElement;
+		const viewBox = document.getElementById('state-chart-views') as HTMLElement;
+		const viewButtons = Array.from(viewBox.querySelectorAll<HTMLButtonElement>('button'));
+
+		let points: StatePoint[] = [];
+		let view: ChartView = 'full';
+		let toData: ((x: number, y: number) => { x: number; y: number }) | null = null;
+
+		const fmt = (v: number) => String(parseFloat(v.toPrecision(5)));
+
+		function draw() {
+			if (points.length === 0) {
+				root!.classList.add('hidden');
+				return;
+			}
+			const bounds = view === 'region' && model.region ? model.region : model.full;
+			const geo = renderChart(model, { bounds, points });
+			canvas.innerHTML = geo.svg;
+			toData = geo.toData;
+			root!.classList.remove('hidden');
+			viewBox.classList.toggle('hidden', !model.region);
+			viewBox.classList.toggle('flex', !!model.region);
+			viewButtons.forEach((b) => {
+				const on = b.dataset.view === view;
+				b.setAttribute('aria-pressed', String(on));
+				b.classList.toggle('bg-surface-alt', on);
+				b.classList.toggle('text-text', on);
+				b.classList.toggle('text-text-muted', !on);
+			});
+		}
+
+		window.addEventListener('thermoprops:plot', (event) => {
+			points = (event as CustomEvent<{ points: StatePoint[] }>).detail.points;
+			if (model.region && points.every((p) => insideBounds(model.region!, statePointXY(kind, p)))) view = 'region';
+			else view = 'full';
+			draw();
+		});
+		window.addEventListener('thermoprops:plot-clear', () => {
+			points = [];
+			draw();
+		});
+
+		viewButtons.forEach((b) =>
+			b.addEventListener('click', () => {
+				view = b.dataset.view as ChartView;
+				draw();
+			})
+		);
+
+		canvas.addEventListener('mousemove', (e) => {
+			const svg = canvas.querySelector('svg');
+			if (!svg || !toData) return;
+			const r = svg.getBoundingClientRect();
+			const vb = svg.viewBox.baseVal;
+			const p = toData(((e.clientX - r.left) / r.width) * vb.width, ((e.clientY - r.top) / r.height) * vb.height);
+			readout.textContent = kind === 'hs' ? `cursor: s ≈ ${fmt(p.x)} kJ/kg·K, h ≈ ${fmt(p.y)} kJ/kg` : `cursor: h ≈ ${fmt(p.x)} kJ/kg, P ≈ ${fmt(p.y)} MPa`;
+		});
+		canvas.addEventListener('mouseleave', () => (readout.textContent = ''));
+	}
+</script>

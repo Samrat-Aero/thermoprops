@@ -1,5 +1,6 @@
 ---
 import type { SatTempRow, SatPressureRow, SuperheatedBlock } from '../lib/interpolation';
+import StateChart from './StateChart.astro';
 
 interface Props {
 	fluidId: string;
@@ -10,6 +11,7 @@ interface Props {
 }
 
 const { fluidId, satTempData, satPressureData, superheatedData, compressedLiquidData = [] } = Astro.props;
+const chartKind = fluidId === 'steam' ? 'hs' : 'ph';
 
 const TABLE_MIN_T = satTempData[0].T_C;
 const TABLE_MAX_T = satTempData[satTempData.length - 1].T_C;
@@ -383,6 +385,8 @@ const TABLE_MAX_P_CL = hasCompressedLiquid ? compressedLiquidData[compressedLiqu
 				</div>
 			</div>
 		</details>
+
+		<StateChart chartKind={chartKind} />
 	</div>
 </div>
 
@@ -518,6 +522,12 @@ const TABLE_MAX_P_CL = hasCompressedLiquid ? compressedLiquidData[compressedLiqu
 		errorBox.textContent = message;
 		errorBox.classList.remove('hidden');
 		resultsBox.classList.add('hidden');
+	}
+
+	type PlotPoint = { label: string; P_MPa: number; h_kJkg: number; s_kJkgK: number };
+
+	function plotStates(points: PlotPoint[]) {
+		window.dispatchEvent(new CustomEvent('thermoprops:plot', { detail: { points } }));
 	}
 
 	function clearError() {
@@ -670,6 +680,10 @@ const TABLE_MAX_P_CL = hasCompressedLiquid ? compressedLiquidData[compressedLiqu
 				],
 				['T_C', ...SAT_TEMP_TARGET_KEYS]
 			);
+			plotStates([
+				{ label: `f (T=${value}°C)`, P_MPa: result.values.P_sat_MPa, h_kJkg: result.values.hf_kJkg, s_kJkgK: result.values.sf_kJkgK },
+				{ label: 'g', P_MPa: result.values.P_sat_MPa, h_kJkg: result.values.hg_kJkg, s_kJkgK: result.values.sg_kJkgK },
+			]);
 		} else {
 			if (value < TABLE_MIN_P_SAT || value > TABLE_MAX_P_SAT) {
 				showError(`Pressure must be between ${TABLE_MIN_P_SAT} MPa and ${TABLE_MAX_P_SAT} MPa (saturated pressure range).`);
@@ -691,6 +705,10 @@ const TABLE_MAX_P_CL = hasCompressedLiquid ? compressedLiquidData[compressedLiqu
 				],
 				['P_MPa', ...SAT_PRESSURE_TARGET_KEYS]
 			);
+			plotStates([
+				{ label: `f (P=${value} MPa)`, P_MPa: value, h_kJkg: result.values.hf_kJkg, s_kJkgK: result.values.sf_kJkgK },
+				{ label: 'g', P_MPa: value, h_kJkg: result.values.hg_kJkg, s_kJkgK: result.values.sg_kJkgK },
+			]);
 		}
 
 		resultsBox.classList.remove('hidden');
@@ -752,6 +770,8 @@ const TABLE_MAX_P_CL = hasCompressedLiquid ? compressedLiquidData[compressedLiqu
 			[...SUPERHEATED_TARGET_KEYS]
 		);
 
+		plotStates([{ label: 'State', P_MPa: P, h_kJkg: result.values.h_kJkg, s_kJkgK: result.values.s_kJkgK }]);
+
 		resultsBox.classList.remove('hidden');
 	});
 
@@ -810,6 +830,8 @@ const TABLE_MAX_P_CL = hasCompressedLiquid ? compressedLiquidData[compressedLiqu
 				],
 				[...SUPERHEATED_TARGET_KEYS]
 			);
+
+			plotStates([{ label: 'State', P_MPa: P, h_kJkg: result.values.h_kJkg, s_kJkgK: result.values.s_kJkgK }]);
 
 			resultsBox.classList.remove('hidden');
 		});
@@ -924,6 +946,15 @@ const TABLE_MAX_P_CL = hasCompressedLiquid ? compressedLiquidData[compressedLiqu
 
 		renderBracketTable(bracketColumns, ['vf_m3kg', 'vg_m3kg', 'uf_kJkg', 'ug_kJkg', 'hf_kJkg', 'hfg_kJkg', 'sf_kJkgK', 'sg_kJkgK']);
 
+		const tpP = tpBasisTemp.checked
+			? linearInterpolate(satTempTable, value, 'T_C', ['P_sat_MPa'] as const).values.P_sat_MPa
+			: value;
+		plotStates([
+			{ label: 'f', P_MPa: tpP, h_kJkg: hf, s_kJkgK: sf },
+			{ label: `x = ${x}`, P_MPa: tpP, h_kJkg: h, s_kJkgK: s },
+			{ label: 'g', P_MPa: tpP, h_kJkg: hf + hfg, s_kJkgK: sg },
+		]);
+
 		resultsBox.classList.remove('hidden');
 	});
 
@@ -985,6 +1016,8 @@ const TABLE_MAX_P_CL = hasCompressedLiquid ? compressedLiquidData[compressedLiqu
 			],
 			[...KP_TARGET_KEYS]
 		);
+
+		plotStates([{ label: 'State', P_MPa: P, h_kJkg: result.values.h_kJkg, s_kJkgK: result.values.s_kJkgK }]);
 
 		resultsBox.classList.remove('hidden');
 	});
