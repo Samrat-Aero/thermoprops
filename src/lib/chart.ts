@@ -342,10 +342,10 @@ export function renderChart(model: ChartModel, opts: RenderOptions): ChartGeomet
 			parts.push(`<path d="${d}" fill="none" stroke="var(--color-accent)" stroke-width="1.2" stroke-opacity="0.55" stroke-dasharray="1 3" stroke-linecap="round"/>`);
 			for (let i = c.points.length - 1; i >= 0; i--) {
 				const p = c.points[i];
-				if (p.x >= xmin && p.x <= xmax && p.y >= ymin && p.y <= ymax) {
-					const lx = Math.min(fx(p.x) + 3, M.left + pw - 44);
+				if (p.x >= xmin && p.x <= xmax && p.y >= ymin && p.y <= ymax && fx(p.x) + 3 <= M.left + pw - 44 && fy(p.y) > M.top + 12) {
+					const lx = fx(p.x) + 3;
 					const ly = fy(p.y) - 3;
-					if (!placed.some((q) => Math.abs(q.x - lx) < 48 && Math.abs(q.y - ly) < 12)) {
+					if (!placed.some((q) => Math.abs(q.x - lx) < 40 && Math.abs(q.y - ly) < 11)) {
 						placed.push({ x: lx, y: ly });
 						labels.push(`<text x="${lx}" y="${ly}" font-size="10" fill="var(--color-accent)" font-family="monospace">${c.label}</text>`);
 					}
