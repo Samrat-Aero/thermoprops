@@ -15,7 +15,7 @@ export interface Pt {
 }
 
 export interface Curve {
-	kind: 'dome' | 'isobar' | 'isotherm';
+	kind: 'dome' | 'isobar' | 'isotherm' | 'quality';
 	label?: string;
 	points: Pt[];
 }
@@ -122,6 +122,16 @@ export function buildChartModel(
 
 	const all = curves.flatMap((c) => c.points);
 	const full = extent(all);
+
+	// Constant-quality lines inside the dome: x-fraction mixture of the saturated liquid and vapor table rows.
+	for (const q of [0.2, 0.4, 0.6, 0.8]) {
+		const pts = satTemp.map((r) =>
+			kind === 'hs'
+				? { x: r.sf_kJkgK + q * (r.sg_kJkgK - r.sf_kJkgK), y: r.hf_kJkg + q * (r.hg_kJkg - r.hf_kJkg) }
+				: { x: r.hf_kJkg + q * (r.hg_kJkg - r.hf_kJkg), y: r.P_sat_MPa }
+		);
+		curves.push({ kind: 'quality', label: `x=${q}`, points: pts });
+	}
 	let region: Bounds | null = null;
 	if (kind === 'hs') {
 		const sgMin = Math.min(...satTemp.map((r) => r.sg_kJkgK));
@@ -254,6 +264,13 @@ export function renderChart(model: ChartModel, opts: RenderOptions): ChartGeomet
 		const d = c.points.map((p, i) => `${i === 0 ? 'M' : 'L'}${fx(p.x).toFixed(1)} ${fy(p.y).toFixed(1)}`).join(' ');
 		if (c.kind === 'dome') {
 			parts.push(`<path d="${d}" fill="${model.kind === 'ph' ? 'var(--color-primary)' : 'none'}" fill-opacity="0.08" stroke="var(--color-primary)" stroke-width="2.2"/>`);
+		} else if (c.kind === 'quality') {
+			parts.push(`<path d="${d}" fill="none" stroke="var(--color-primary)" stroke-width="1" stroke-opacity="0.55" stroke-dasharray="4 3"/>`);
+			// label near the middle of the line, inside the dome
+			const mid = c.points[Math.floor(c.points.length * 0.55)];
+			if (mid.x >= xmin && mid.x <= xmax && mid.y >= ymin && mid.y <= ymax) {
+				labels.push(`<text x="${fx(mid.x) + 3}" y="${fy(mid.y) - 3}" font-size="10" fill="var(--color-primary)" font-family="monospace">${c.label}</text>`);
+			}
 		} else {
 			parts.push(`<path d="${d}" fill="none" stroke="var(--color-text-muted)" stroke-width="1" stroke-opacity="0.8"/>`);
 			// label at the last point that is inside the plot

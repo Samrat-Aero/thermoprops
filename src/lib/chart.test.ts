@@ -44,4 +44,13 @@ describe('chart model', () => {
 		expect(niceTicks(0, 10)).toContain(4);
 		expect(logTicks(0.05, 12)).toEqual(expect.arrayContaining([0.1, 1, 10]));
 	});
+	it('quality lines are mixtures of the saturated liquid and vapor rows', () => {
+		const m = buildChartModel('hs', steamSat as SatTempRow[], steamSh as SuperheatedBlock[]);
+		const q = m.curves.filter((c) => c.kind === 'quality');
+		expect(q.length).toBe(4);
+		const r = steamSat[10] as SatTempRow;
+		const half = q.find((c) => c.label === 'x=0.4')!.points[10];
+		expect(half.y).toBeCloseTo(r.hf_kJkg + 0.4 * (r.hg_kJkg - r.hf_kJkg), 9);
+		expect(half.x).toBeCloseTo(r.sf_kJkgK + 0.4 * (r.sg_kJkgK - r.sf_kJkgK), 9);
+	});
 });
