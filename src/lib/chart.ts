@@ -4,9 +4,10 @@ import type { SatTempRow, SuperheatedBlock } from './interpolation';
  * Educational property-chart model built ONLY from the shipped table rows.
  *   'hs' - Mollier chart: x = s, y = h (used for steam)
  *   'ph' - pressure-enthalpy chart: x = h, y = P (log scale; used for refrigerants)
+ *   'ts' - temperature-entropy diagram: x = s, y = T (all fluids)
  * The chart shows where a looked-up state sits; values are read from the tables, never from the chart.
  */
-export type ChartKind = 'hs' | 'ph';
+export type ChartKind = 'hs' | 'ph' | 'ts';
 export type ChartView = 'full' | 'region';
 
 export interface Pt {
@@ -15,7 +16,7 @@ export interface Pt {
 }
 
 export interface Curve {
-	kind: 'dome' | 'isobar' | 'isotherm' | 'quality';
+	kind: 'dome' | 'isobar' | 'isotherm' | 'quality' | 'isentrope';
 	label?: string;
 	points: Pt[];
 }
@@ -42,10 +43,46 @@ export interface StatePoint {
 	P_MPa: number;
 	h_kJkg: number;
 	s_kJkgK: number;
+	/** Temperature in °C; needed only for the T-s diagram. */
+	T_C?: number;
 }
 
 export function statePointXY(kind: ChartKind, p: StatePoint): Pt {
+	if (kind === 'ts') return { x: p.s_kJkgK, y: p.T_C ?? NaN };
 	return kind === 'hs' ? { x: p.s_kJkgK, y: p.h_kJkg } : { x: p.h_kJkg, y: p.P_MPa };
+}
+
+/**
+ * Line of constant entropy on a P-h chart, traced only through the shipped rows:
+ * in the two-phase region as a quality mixture of the saturated rows (h = hf + x*hfg with x = (s-sf)/(sg-sf)),
+ * in the vapour region by linear interpolation of h along each superheated pressure column.
+ */
+export function isentropePoints(
+	s: number,
+	satTemp: readonly SatTempRow[],
+	superheated: readonly SuperheatedBlock[],
+	hCap = Infinity
+): Pt[] {
+	const pts: Pt[] = [];
+	for (const r of satTemp) {
+		if (s >= r.sf_kJkgK && s <= r.sg_kJkgK && r.sg_kJkgK > r.sf_kJkgK) {
+			const x = (s - r.sf_kJkgK) / (r.sg_kJkgK - r.sf_kJkgK);
+			pts.push({ x: r.hf_kJkg + x * (r.hg_kJkg - r.hf_kJkg), y: r.P_sat_MPa });
+		}
+	}
+	for (const b of superheated) {
+		for (let i = 0; i + 1 < b.rows.length; i++) {
+			const a = b.rows[i];
+			const c = b.rows[i + 1];
+			if (c.s_kJkgK !== a.s_kJkgK && (a.s_kJkgK - s) * (c.s_kJkgK - s) <= 0) {
+				const f = (s - a.s_kJkgK) / (c.s_kJkgK - a.s_kJkgK);
+				pts.push({ x: a.h_kJkg + f * (c.h_kJkg - a.h_kJkg), y: b.P_MPa });
+				break;
+			}
+		}
+	}
+	pts.sort((p, q) => p.y - q.y);
+	return pts.filter((p) => p.x <= hCap);
 }
 
 function pickEvenly<T>(items: T[], count: number): T[] {
@@ -89,17 +126,21 @@ export function buildChartModel(
 	satTemp: readonly SatTempRow[],
 	superheated: readonly SuperheatedBlock[]
 ): ChartModel {
-	const liquid = satTemp.map((r) => (kind === 'hs' ? { x: r.sf_kJkgK, y: r.hf_kJkg } : { x: r.hf_kJkg, y: r.P_sat_MPa }));
-	const vapor = satTemp.map((r) => (kind === 'hs' ? { x: r.sg_kJkgK, y: r.hg_kJkg } : { x: r.hg_kJkg, y: r.P_sat_MPa }));
+	const liquid = satTemp.map((r) =>
+		kind === 'hs' ? { x: r.sf_kJkgK, y: r.hf_kJkg } : kind === 'ts' ? { x: r.sf_kJkgK, y: r.T_C } : { x: r.hf_kJkg, y: r.P_sat_MPa }
+	);
+	const vapor = satTemp.map((r) =>
+		kind === 'hs' ? { x: r.sg_kJkgK, y: r.hg_kJkg } : kind === 'ts' ? { x: r.sg_kJkgK, y: r.T_C } : { x: r.hg_kJkg, y: r.P_sat_MPa }
+	);
 	const dome: Curve = { kind: 'dome', points: [...liquid, ...vapor.slice().reverse()] };
 	const hgMax = Math.max(...satTemp.map((r) => r.hg_kJkg));
 	const hCap = hgMax * 1.3;
 
 	const curves: Curve[] = [dome];
 
-	if (kind === 'hs') {
+	if (kind === 'hs' || kind === 'ts') {
 		for (const b of pickBlocksLog([...superheated], 9)) {
-			const pts = b.rows.filter((r) => r.h_kJkg <= hCap).map((r) => ({ x: r.s_kJkgK, y: r.h_kJkg }));
+			const pts = b.rows.filter((r) => r.h_kJkg <= hCap).map((r) => ({ x: r.s_kJkgK, y: kind === 'hs' ? r.h_kJkg : r.T_C }));
 			if (pts.length >= 2) curves.push({ kind: 'isobar', label: `${b.P_MPa} MPa`, points: pts });
 		}
 	} else {
@@ -128,9 +169,27 @@ export function buildChartModel(
 		const pts = satTemp.map((r) =>
 			kind === 'hs'
 				? { x: r.sf_kJkgK + q * (r.sg_kJkgK - r.sf_kJkgK), y: r.hf_kJkg + q * (r.hg_kJkg - r.hf_kJkg) }
-				: { x: r.hf_kJkg + q * (r.hg_kJkg - r.hf_kJkg), y: r.P_sat_MPa }
+				: kind === 'ts'
+					? { x: r.sf_kJkgK + q * (r.sg_kJkgK - r.sf_kJkgK), y: r.T_C }
+					: { x: r.hf_kJkg + q * (r.hg_kJkg - r.hf_kJkg), y: r.P_sat_MPa }
 		);
 		curves.push({ kind: 'quality', label: `x=${q}`, points: pts });
+	}
+
+	// Constant-entropy lines (P-h chart only; on h-s and T-s charts they are simply vertical grid lines).
+	if (kind === 'ph') {
+		const sAll = superheated
+			.flatMap((b) => b.rows.filter((r) => r.h_kJkg <= hCap).map((r) => r.s_kJkgK))
+			.sort((a, b) => a - b);
+		if (sAll.length > 10) {
+			const q = (f: number) => sAll[Math.floor(f * (sAll.length - 1))];
+			const wanted = new Set<number>();
+			for (const f of [0.1, 0.25, 0.4, 0.55, 0.7, 0.85]) wanted.add(Math.round(q(f) * 100) / 100);
+			for (const sv of [...wanted].sort((a, b) => a - b)) {
+				const pts = isentropePoints(sv, satTemp, superheated, hCap);
+				if (pts.length >= 3) curves.push({ kind: 'isentrope', label: `s=${sv.toFixed(2)}`, points: pts });
+			}
+		}
 	}
 	let region: Bounds | null = null;
 	if (kind === 'hs') {
@@ -142,8 +201,8 @@ export function buildChartModel(
 	}
 	return {
 		kind,
-		xLabel: kind === 'hs' ? 's  (kJ/kg·K)' : 'h  (kJ/kg)',
-		yLabel: kind === 'hs' ? 'h  (kJ/kg)' : 'P  (MPa, log scale)',
+		xLabel: kind === 'hs' || kind === 'ts' ? 's  (kJ/kg·K)' : 'h  (kJ/kg)',
+		yLabel: kind === 'hs' ? 'h  (kJ/kg)' : kind === 'ts' ? 'T  (°C)' : 'P  (MPa, log scale)',
 		yLog: kind === 'ph',
 		curves,
 		full,
@@ -189,11 +248,15 @@ export interface RenderOptions {
 	points: StatePoint[];
 	width?: number;
 	height?: number;
+	/** Use `bounds` exactly (no padding, no widening to fit the states): for a zoomed or panned view. */
+	exact?: boolean;
 }
 
 export interface ChartGeometry {
 	toData: (px: number, py: number) => Pt;
 	svg: string;
+	/** The data bounds actually drawn (after padding / widening). */
+	bounds: Bounds;
 }
 
 const M = { left: 64, right: 20, top: 16, bottom: 48 };
@@ -207,22 +270,25 @@ export function renderChart(model: ChartModel, opts: RenderOptions): ChartGeomet
 	// Expand bounds so every plotted state is visible, with a little padding.
 	const statePts = opts.points.map((p) => statePointXY(model.kind, p));
 	let { xmin, xmax, ymin, ymax } = opts.bounds;
-	for (const p of statePts) {
-		xmin = Math.min(xmin, p.x);
-		xmax = Math.max(xmax, p.x);
-		ymin = Math.min(ymin, p.y);
-		ymax = Math.max(ymax, p.y);
-	}
-	const padX = (xmax - xmin) * 0.03;
-	xmin -= padX;
-	xmax += padX;
-	if (model.yLog) {
-		ymin = ymin / 1.15;
-		ymax = ymax * 1.15;
-	} else {
-		const padY = (ymax - ymin) * 0.03;
-		ymin -= padY;
-		ymax += padY;
+	if (!opts.exact) {
+		for (const p of statePts) {
+			if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+			xmin = Math.min(xmin, p.x);
+			xmax = Math.max(xmax, p.x);
+			ymin = Math.min(ymin, p.y);
+			ymax = Math.max(ymax, p.y);
+		}
+		const padX = (xmax - xmin) * 0.03;
+		xmin -= padX;
+		xmax += padX;
+		if (model.yLog) {
+			ymin = ymin / 1.15;
+			ymax = ymax * 1.15;
+		} else {
+			const padY = (ymax - ymin) * 0.03;
+			ymin -= padY;
+			ymax += padY;
+		}
 	}
 
 	const fx = (x: number) => M.left + ((x - xmin) / (xmax - xmin)) * pw;
@@ -237,7 +303,8 @@ export function renderChart(model: ChartModel, opts: RenderOptions): ChartGeomet
 	};
 
 	const xt = niceTicks(xmin, xmax);
-	const yt = model.yLog ? logTicks(ymin, ymax) : niceTicks(ymin, ymax);
+	let yt = model.yLog ? logTicks(ymin, ymax) : niceTicks(ymin, ymax);
+	if (model.yLog && yt.length < 3) yt = niceTicks(ymin, ymax); // zoomed in far enough that 1-2-5 ticks run out
 
 	const parts: string[] = [];
 	parts.push(`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" class="w-full h-auto" aria-label="Property chart with the looked-up state marked">`);
@@ -263,13 +330,27 @@ export function renderChart(model: ChartModel, opts: RenderOptions): ChartGeomet
 	for (const c of model.curves) {
 		const d = c.points.map((p, i) => `${i === 0 ? 'M' : 'L'}${fx(p.x).toFixed(1)} ${fy(p.y).toFixed(1)}`).join(' ');
 		if (c.kind === 'dome') {
-			parts.push(`<path d="${d}" fill="${model.kind === 'ph' ? 'var(--color-primary)' : 'none'}" fill-opacity="0.08" stroke="var(--color-primary)" stroke-width="2.2"/>`);
+			parts.push(`<path d="${d}" fill="${model.kind === 'hs' ? 'none' : 'var(--color-primary)'}" fill-opacity="0.08" stroke="var(--color-primary)" stroke-width="2.2"/>`);
 		} else if (c.kind === 'quality') {
 			parts.push(`<path d="${d}" fill="none" stroke="var(--color-primary)" stroke-width="1" stroke-opacity="0.55" stroke-dasharray="4 3"/>`);
 			// label near the middle of the line, inside the dome
 			const mid = c.points[Math.min(6, c.points.length - 1)];
 			if (mid.x >= xmin && mid.x <= xmax && mid.y >= ymin && mid.y <= ymax) {
 				labels.push(`<text x="${fx(mid.x) + 3}" y="${fy(mid.y) - 3}" font-size="10" fill="var(--color-primary)" font-family="monospace">${c.label}</text>`);
+			}
+		} else if (c.kind === 'isentrope') {
+			parts.push(`<path d="${d}" fill="none" stroke="var(--color-accent)" stroke-width="1.2" stroke-opacity="0.55" stroke-dasharray="1 3" stroke-linecap="round"/>`);
+			for (let i = c.points.length - 1; i >= 0; i--) {
+				const p = c.points[i];
+				if (p.x >= xmin && p.x <= xmax && p.y >= ymin && p.y <= ymax) {
+					const lx = Math.min(fx(p.x) + 3, M.left + pw - 44);
+					const ly = fy(p.y) - 3;
+					if (!placed.some((q) => Math.abs(q.x - lx) < 48 && Math.abs(q.y - ly) < 12)) {
+						placed.push({ x: lx, y: ly });
+						labels.push(`<text x="${lx}" y="${ly}" font-size="10" fill="var(--color-accent)" font-family="monospace">${c.label}</text>`);
+					}
+					break;
+				}
 			}
 		} else {
 			parts.push(`<path d="${d}" fill="none" stroke="var(--color-text-muted)" stroke-width="1" stroke-opacity="0.8"/>`);
@@ -291,12 +372,13 @@ export function renderChart(model: ChartModel, opts: RenderOptions): ChartGeomet
 	}
 	parts.push(...labels);
 
-	if (opts.points.length === 2) {
+	if (opts.points.length === 2 && statePts.every((q) => Number.isFinite(q.x) && Number.isFinite(q.y))) {
 		const [a, b] = statePts;
 		parts.push(`<line x1="${fx(a.x)}" y1="${fy(a.y)}" x2="${fx(b.x)}" y2="${fy(b.y)}" stroke="var(--color-accent)" stroke-width="1.6" stroke-dasharray="5 4"/>`);
 	}
 	opts.points.forEach((p, i) => {
 		const xy = statePts[i];
+		if (!Number.isFinite(xy.x) || !Number.isFinite(xy.y)) return;
 		const cx = fx(xy.x);
 		const cy = fy(xy.y);
 		parts.push(`<circle cx="${cx}" cy="${cy}" r="6" fill="var(--color-accent)" stroke="var(--color-surface)" stroke-width="2"/>`);
@@ -305,5 +387,5 @@ export function renderChart(model: ChartModel, opts: RenderOptions): ChartGeomet
 	});
 	parts.push('</g></svg>');
 
-	return { toData, svg: parts.join('') };
+	return { toData, svg: parts.join(''), bounds: { xmin, xmax, ymin, ymax } };
 }

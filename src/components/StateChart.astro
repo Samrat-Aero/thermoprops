@@ -3,62 +3,102 @@ interface Props {
 	chartKind: 'hs' | 'ph';
 }
 const { chartKind } = Astro.props;
-const title = chartKind === 'hs' ? 'Mollier chart (h–s)' : 'Pressure–enthalpy chart (P–h)';
+const mainLabel = chartKind === 'hs' ? 'h–s' : 'P–h';
 ---
 
 <section id="state-chart" data-kind={chartKind} class="mt-6 hidden rounded-md border border-border">
 	<div class="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
-		<h2 class="font-display text-base font-semibold">{title}</h2>
-		<div id="state-chart-views" class="hidden gap-2" role="group" aria-label="Chart view">
-			<button type="button" data-view="region" class="rounded-md border border-border px-3 py-1 text-xs font-medium transition-colors duration-150 ease-out">Vapour region</button>
-			<button type="button" data-view="full" class="rounded-md border border-border px-3 py-1 text-xs font-medium transition-colors duration-150 ease-out">Full chart</button>
+		<h2 id="state-chart-title" class="font-display text-base font-semibold">
+			{chartKind === 'hs' ? 'Mollier chart (h–s)' : 'Pressure–enthalpy chart (P–h)'}
+		</h2>
+		<div class="flex flex-wrap items-center gap-2">
+			<div id="state-chart-diagrams" class="flex gap-2" role="group" aria-label="Diagram type">
+				<button type="button" data-diagram="main" class="rounded-md border border-border px-3 py-1 text-xs font-medium transition-colors duration-150 ease-out">{mainLabel}</button>
+				<button type="button" data-diagram="ts" class="rounded-md border border-border px-3 py-1 text-xs font-medium transition-colors duration-150 ease-out">T–s</button>
+			</div>
+			<div id="state-chart-views" class="hidden gap-2" role="group" aria-label="Chart view">
+				<button type="button" data-view="region" class="rounded-md border border-border px-3 py-1 text-xs font-medium transition-colors duration-150 ease-out">Vapour region</button>
+				<button type="button" data-view="full" class="rounded-md border border-border px-3 py-1 text-xs font-medium transition-colors duration-150 ease-out">Full chart</button>
+			</div>
+			<div class="flex gap-1" role="group" aria-label="Zoom">
+				<button type="button" id="state-chart-zoom-in" aria-label="Zoom in" class="w-8 rounded-md border border-border py-1 text-sm font-medium transition-colors duration-150 ease-out hover:bg-surface-alt">+</button>
+				<button type="button" id="state-chart-zoom-out" aria-label="Zoom out" class="w-8 rounded-md border border-border py-1 text-sm font-medium transition-colors duration-150 ease-out hover:bg-surface-alt">&minus;</button>
+				<button type="button" id="state-chart-zoom-reset" class="rounded-md border border-border px-3 py-1 text-xs font-medium transition-colors duration-150 ease-out hover:bg-surface-alt">Reset</button>
+			</div>
 		</div>
 	</div>
 	<div class="px-4 py-4">
-		<div id="state-chart-canvas" class="w-full"></div>
+		<div id="state-chart-canvas" class="w-full select-none" style="touch-action: pan-y pinch-zoom;"></div>
 		<p id="state-chart-readout" class="mt-2 h-5 font-mono text-xs text-text-muted" aria-hidden="true"></p>
-		<p class="mt-2 text-xs text-text-muted">
-			Orange marker = your looked-up state. Bold curve = saturation dome; thin lines =
-			{chartKind === 'hs' ? 'constant-pressure lines' : 'constant-temperature lines'} drawn
-			from the table rows; dashed lines inside the dome = constant quality x. This is a visual aid for locating the state &mdash; read numbers from
-			the results above, not from the chart.
+		<p id="state-chart-caption" class="mt-2 text-xs text-text-muted"></p>
+		<p class="mt-1 text-xs text-text-muted">
+			Zoom with the + / &minus; buttons or Ctrl/&#8984; + scroll wheel; drag with the mouse to pan; Reset returns to the full view.
 		</p>
 	</div>
 </section>
 
 <script>
-	import { buildChartModel, renderChart, insideBounds, statePointXY, type ChartModel, type ChartView, type StatePoint } from '../lib/chart';
+	import { buildChartModel, renderChart, insideBounds, statePointXY, type Bounds, type ChartKind, type ChartModel, type ChartView, type StatePoint } from '../lib/chart';
 	import type { SatTempRow, SuperheatedBlock } from '../lib/interpolation';
 
 	const root = document.getElementById('state-chart') as HTMLElement | null;
 	const dataIsland = document.getElementById('properties-data') as HTMLScriptElement | null;
 	if (root && dataIsland) {
-		const kind = root.dataset.kind as 'hs' | 'ph';
+		const mainKind = root.dataset.kind as 'hs' | 'ph';
 		const data = JSON.parse(dataIsland.textContent!) as { satTemp: SatTempRow[]; superheated: SuperheatedBlock[] };
-		const model: ChartModel = buildChartModel(kind, data.satTemp, data.superheated);
+		const models: Record<'main' | 'ts', ChartModel> = {
+			main: buildChartModel(mainKind, data.satTemp, data.superheated),
+			ts: buildChartModel('ts', data.satTemp, data.superheated),
+		};
+		const titleEl = document.getElementById('state-chart-title') as HTMLElement;
 		const canvas = document.getElementById('state-chart-canvas') as HTMLElement;
 		const readout = document.getElementById('state-chart-readout') as HTMLElement;
+		const caption = document.getElementById('state-chart-caption') as HTMLElement;
 		const viewBox = document.getElementById('state-chart-views') as HTMLElement;
 		const viewButtons = Array.from(viewBox.querySelectorAll<HTMLButtonElement>('button'));
+		const diagramButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('#state-chart-diagrams button'));
+		const zoomIn = document.getElementById('state-chart-zoom-in') as HTMLButtonElement;
+		const zoomOut = document.getElementById('state-chart-zoom-out') as HTMLButtonElement;
+		const zoomReset = document.getElementById('state-chart-zoom-reset') as HTMLButtonElement;
+
+		const TITLES: Record<ChartKind, string> = {
+			hs: 'Mollier chart (h–s)',
+			ph: 'Pressure–enthalpy chart (P–h)',
+			ts: 'Temperature–entropy diagram (T–s)',
+		};
+		const lines: Record<ChartKind, string> = {
+			hs: 'thin lines = constant-pressure lines',
+			ph: 'thin lines = constant-temperature lines; dotted orange lines = constant entropy s (kJ/kg·K), the path of an ideal compression',
+			ts: 'thin lines = constant-pressure lines',
+		};
 
 		let points: StatePoint[] = [];
+		let diagram: 'main' | 'ts' = 'main';
 		let view: ChartView = 'full';
+		let userBounds: Bounds | null = null;
+		let lastBounds: Bounds | null = null;
 		let toData: ((x: number, y: number) => { x: number; y: number }) | null = null;
 
 		const fmt = (v: number) => String(parseFloat(v.toPrecision(5)));
+		const cur = () => models[diagram];
 
 		function draw() {
 			if (points.length === 0) {
 				root!.classList.add('hidden');
 				return;
 			}
-			const bounds = view === 'region' && model.region ? model.region : model.full;
-			const geo = renderChart(model, { bounds, points });
+			const model = cur();
+			const bounds = userBounds ?? (view === 'region' && model.region ? model.region : model.full);
+			const geo = renderChart(model, { bounds, points, exact: userBounds !== null });
 			canvas.innerHTML = geo.svg;
 			toData = geo.toData;
+			lastBounds = geo.bounds;
 			root!.classList.remove('hidden');
-			viewBox.classList.toggle('hidden', !model.region);
-			viewBox.classList.toggle('flex', !!model.region);
+			titleEl.textContent = TITLES[model.kind];
+			caption.textContent = `Orange marker = your looked-up state. Bold curve = saturation dome; ${lines[model.kind]}; dashed lines inside the dome = constant quality x. This is a visual aid for locating the state — read numbers from the results above, not from the chart.`;
+			const showViews = diagram === 'main' && !!model.region && userBounds === null;
+			viewBox.classList.toggle('hidden', !showViews);
+			viewBox.classList.toggle('flex', showViews);
 			viewButtons.forEach((b) => {
 				const on = b.dataset.view === view;
 				b.setAttribute('aria-pressed', String(on));
@@ -66,11 +106,56 @@ const title = chartKind === 'hs' ? 'Mollier chart (h–s)' : 'Pressure–enthalp
 				b.classList.toggle('text-text', on);
 				b.classList.toggle('text-text-muted', !on);
 			});
+			diagramButtons.forEach((b) => {
+				const on = b.dataset.diagram === diagram;
+				b.setAttribute('aria-pressed', String(on));
+				b.classList.toggle('bg-surface-alt', on);
+				b.classList.toggle('text-text', on);
+				b.classList.toggle('text-text-muted', !on);
+			});
+			zoomReset.disabled = userBounds === null;
+			zoomReset.classList.toggle('opacity-50', userBounds === null);
+		}
+
+		// Zoom/pan work in "plot space": x linear; y linear, or ln(y) on the log pressure axis.
+		const toPlotY = (y: number) => (cur().yLog ? Math.log(y) : y);
+		const fromPlotY = (y: number) => (cur().yLog ? Math.exp(y) : y);
+
+		function zoomBy(factor: number, anchor?: { x: number; y: number }) {
+			if (!lastBounds) return;
+			const b = lastBounds;
+			const ax = anchor?.x ?? (b.xmin + b.xmax) / 2;
+			const ay = toPlotY(anchor?.y ?? fromPlotY((toPlotY(b.ymin) + toPlotY(b.ymax)) / 2));
+			const y0 = toPlotY(b.ymin);
+			const y1 = toPlotY(b.ymax);
+			const full = cur().full;
+			const minSpanX = (full.xmax - full.xmin) / 100;
+			const minSpanY = (toPlotY(full.ymax) - toPlotY(full.ymin)) / 100;
+			const maxSpanX = (full.xmax - full.xmin) * 2;
+			const maxSpanY = (toPlotY(full.ymax) - toPlotY(full.ymin)) * 2;
+			const spanX = Math.min(maxSpanX, Math.max(minSpanX, (b.xmax - b.xmin) * factor));
+			const spanY = Math.min(maxSpanY, Math.max(minSpanY, (y1 - y0) * factor));
+			const fxr = (ax - b.xmin) / (b.xmax - b.xmin);
+			const fyr = (ay - y0) / (y1 - y0);
+			userBounds = {
+				xmin: ax - fxr * spanX,
+				xmax: ax - fxr * spanX + spanX,
+				ymin: fromPlotY(ay - fyr * spanY),
+				ymax: fromPlotY(ay - fyr * spanY + spanY),
+			};
+			draw();
+		}
+
+		function resetZoom() {
+			userBounds = null;
+			draw();
 		}
 
 		window.addEventListener('thermoprops:plot', (event) => {
 			points = (event as CustomEvent<{ points: StatePoint[] }>).detail.points;
-			if (model.region && points.every((p) => insideBounds(model.region!, statePointXY(kind, p)))) view = 'region';
+			userBounds = null;
+			const model = models.main;
+			if (model.region && points.every((p) => insideBounds(model.region!, statePointXY(mainKind, p)))) view = 'region';
 			else view = 'full';
 			draw();
 		});
@@ -85,14 +170,70 @@ const title = chartKind === 'hs' ? 'Mollier chart (h–s)' : 'Pressure–enthalp
 				draw();
 			})
 		);
+		diagramButtons.forEach((b) =>
+			b.addEventListener('click', () => {
+				diagram = b.dataset.diagram as 'main' | 'ts';
+				userBounds = null;
+				draw();
+			})
+		);
+		zoomIn.addEventListener('click', () => zoomBy(0.7));
+		zoomOut.addEventListener('click', () => zoomBy(1 / 0.7));
+		zoomReset.addEventListener('click', resetZoom);
 
-		canvas.addEventListener('mousemove', (e) => {
+		function svgPoint(e: MouseEvent | WheelEvent | PointerEvent) {
 			const svg = canvas.querySelector('svg');
-			if (!svg || !toData) return;
+			if (!svg) return null;
 			const r = svg.getBoundingClientRect();
 			const vb = svg.viewBox.baseVal;
-			const p = toData(((e.clientX - r.left) / r.width) * vb.width, ((e.clientY - r.top) / r.height) * vb.height);
-			readout.textContent = kind === 'hs' ? `cursor: s ≈ ${fmt(p.x)} kJ/kg·K, h ≈ ${fmt(p.y)} kJ/kg` : `cursor: h ≈ ${fmt(p.x)} kJ/kg, P ≈ ${fmt(p.y)} MPa`;
+			return { px: ((e.clientX - r.left) / r.width) * vb.width, py: ((e.clientY - r.top) / r.height) * vb.height };
+		}
+
+		canvas.addEventListener(
+			'wheel',
+			(e) => {
+				if (!(e.ctrlKey || e.metaKey) || !toData) return; // plain scrolling keeps scrolling the page
+				const sp = svgPoint(e);
+				if (!sp) return;
+				e.preventDefault();
+				zoomBy(e.deltaY < 0 ? 0.8 : 1.25, toData(sp.px, sp.py));
+			},
+			{ passive: false }
+		);
+
+		// Mouse drag = pan, measured against the geometry at the moment the drag began.
+		let drag: { start: { px: number; py: number }; b: Bounds; toData: (x: number, y: number) => { x: number; y: number } } | null = null;
+		canvas.addEventListener('pointerdown', (e) => {
+			if (e.pointerType !== 'mouse' || e.button !== 0 || !toData || !lastBounds) return;
+			const sp = svgPoint(e);
+			if (sp) drag = { start: sp, b: lastBounds, toData };
+		});
+		window.addEventListener('pointerup', () => (drag = null));
+		canvas.addEventListener('mousemove', (e) => {
+			const sp = svgPoint(e);
+			if (!sp || !toData) return;
+			if (drag && (e.buttons & 1)) {
+				const a = drag.toData(drag.start.px, drag.start.py);
+				const c = drag.toData(sp.px, sp.py);
+				const dx = c.x - a.x;
+				const dy = toPlotY(c.y) - toPlotY(a.y);
+				userBounds = {
+					xmin: drag.b.xmin - dx,
+					xmax: drag.b.xmax - dx,
+					ymin: fromPlotY(toPlotY(drag.b.ymin) - dy),
+					ymax: fromPlotY(toPlotY(drag.b.ymax) - dy),
+				};
+				draw();
+				return;
+			}
+			const p = toData(sp.px, sp.py);
+			const k = cur().kind;
+			readout.textContent =
+				k === 'hs'
+					? `cursor: s ≈ ${fmt(p.x)} kJ/kg·K, h ≈ ${fmt(p.y)} kJ/kg`
+					: k === 'ts'
+						? `cursor: s ≈ ${fmt(p.x)} kJ/kg·K, T ≈ ${fmt(p.y)} °C`
+						: `cursor: h ≈ ${fmt(p.x)} kJ/kg, P ≈ ${fmt(p.y)} MPa`;
 		});
 		canvas.addEventListener('mouseleave', () => (readout.textContent = ''));
 	}
