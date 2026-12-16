@@ -24,6 +24,11 @@ FLUIDS = {
         SH=[0.6, 0.8, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.5, 7.0,
             7.4, 7.5, 8.0, 8.5, 9.0, 9.5, 10.0, 11.0, 12.0, 14.0, 16.0, 20.0],
         grid=[-40, -30, -20, -10, 0, 10, 20, 30, 35, 40, 45, 50, 60, 70, 80, 100, 120, 140, 160, 180, 200]),
+    # R-410A held back (2026-12-16). CoolProp 'R410A' (pseudo-pure) vs Arkema Forane 410A saturation table (REFPROP 9.0),
+    #     -40..60 C: P within 0.03%, density within 0.05%, h within 0.2 kJ/kg, s within 0.001 -> saturation checks out.
+    #     But the only independent SUPERHEATED data found (Chemours Freon 410A, own EOS) differs by 1-3.5 kJ/kg in h
+    #     and ~0.01 in s at 1-3 MPa, i.e. not a tight check, and R-410A is a blend (bubble/dew glide ~0.1 K) that the
+    #     single-row-per-T layout cannot show. Revisit if REFPROP-grade superheated data becomes available.
     # R-1234yf held back: NIST's free WebBook has no fluid data page for it, so no independent check yet.
     #     'r1234yf': dict(cp='R1234yf', name='R-1234yf', tmin=-50, tmax=90,
     #         P=[0.05, 0.06, 0.08, 0.10, 0.15, 0.20, 0.25, 0.30, 0.40, 0.50, 0.60, 0.80, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.4, 2.8, 3.0],
