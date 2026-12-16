@@ -267,7 +267,7 @@ export function renderChart(model: ChartModel, opts: RenderOptions): ChartGeomet
 		} else if (c.kind === 'quality') {
 			parts.push(`<path d="${d}" fill="none" stroke="var(--color-primary)" stroke-width="1" stroke-opacity="0.55" stroke-dasharray="4 3"/>`);
 			// label near the middle of the line, inside the dome
-			const mid = c.points[Math.floor(c.points.length * 0.55)];
+			const mid = c.points[Math.min(6, c.points.length - 1)];
 			if (mid.x >= xmin && mid.x <= xmax && mid.y >= ymin && mid.y <= ymax) {
 				labels.push(`<text x="${fx(mid.x) + 3}" y="${fy(mid.y) - 3}" font-size="10" fill="var(--color-primary)" font-family="monospace">${c.label}</text>`);
 			}
