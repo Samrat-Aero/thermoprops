@@ -23,7 +23,7 @@ interface WaterSatRow {
 // ~1.4 kJ/kg (h) in the extracted data, confirmed against the source table
 // (e.g. T=350°C: hf=1671.9, hfg=892.7, hg=2563.9 as printed; 1671.9+892.7=2564.6).
 // Entropy does not show this effect (source stays consistent to ~0.0001).
-const ENERGY_TOLERANCE_KJKG = 1.5;
+const ENERGY_TOLERANCE_KJKG = 0.5; // tightened from 1.5 after a NIST check exposed extraction typos hidden by the old tolerance
 const ENTROPY_TOLERANCE_KJKGK = 0.001;
 
 function checkTable(table: WaterSatRow[], label: string) {

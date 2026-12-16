@@ -9,10 +9,16 @@
 		"entropy": "kJ/(kg·K)"
 	},
 	"referenceState": "Reference state: uf = 0 kJ/kg and sf = 0 kJ/(kg·K) for saturated liquid at the triple point (T = 0.01°C, P = 0.0006117 MPa) — confirmed directly from the first row of the extracted saturated-temperature data, not assumed by analogy to other fluids. Note hf at this state is 0.001 kJ/kg, not exactly 0, because h = u + Pv and the Pv term is nonzero (though tiny) at the triple point.",
-	"sourceNote": "Extracted from standard thermodynamics textbook appendix tables (Saturated water — Temperature and Pressure tables, Superheated water, Compressed liquid water); cross-verified against published IAPWS-IF97-traceable steam table references (8 saturated-table points spanning low/mid/high/critical range; largest deviation ~0.03%) and internal boundary consistency (superheated/compressed-liquid Sat. rows vs. the saturated-pressure table's vg/hg/sg and vf/hf/sf; deviations under 0.02% for v, under 0.1 kJ/kg for h, effectively 0 for s). Not verified against NIST WebBook's interactive fluid property calculator — that tool requires form/session state and could not be reached via a plain fetch, so it was not used as a source.",
+	"sourceNote": "Extracted from standard thermodynamics textbook appendix tables (Saturated water — Temperature and Pressure tables, Superheated water, Compressed liquid water); cross-verified against published IAPWS-IF97-traceable steam table references (8 saturated-table points spanning low/mid/high/critical range; largest deviation ~0.03%) and internal boundary consistency (superheated/compressed-liquid Sat. rows vs. the saturated-pressure table's vg/hg/sg and vf/hf/sf; deviations under 0.02% for v, under 0.1 kJ/kg for h, effectively 0 for s). Later cross-checked against NIST Chemistry WebBook (IAPWS-95): 7 saturation temperatures (50 to 350°C) and 4 superheated states at 1.0 MPa, all within the printed-table rounding. That check, plus a full row-by-row comparison with the source tables, found and corrected 16 extraction typos in the saturated tables (for example hf at 300°C and 350°C, hf at 17 MPa) on 2026-12-16.",
 	"tables": {
-		"satTemp": { "range": "T = 0.01°C to 373.95°C (critical point)", "rows": 76 },
-		"satPressure": { "range": "P = 0.001 MPa to 22.064 MPa (critical point)", "rows": 73 },
+		"satTemp": {
+			"range": "T = 0.01°C to 373.95°C (critical point)",
+			"rows": 76
+		},
+		"satPressure": {
+			"range": "P = 0.001 MPa to 22.064 MPa (critical point)",
+			"rows": 73
+		},
 		"superheated": {
 			"range": "P = 0.01 MPa to 60 MPa, T = saturation to 1300°C",
 			"schema": "P x T grid (SuperheatedBlock[]) — same shape as R-134a's superheated.json: { P_MPa, T_sat_C, rows: [{ T_C, v_m3kg, u_kJkg, h_kJkg, s_kJkgK }] }",
