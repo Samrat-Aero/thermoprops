@@ -64,11 +64,22 @@ const faqs = [
 			and interpolation fraction for exactly this reason), not to bypass it.`,
 	},
 	{
-		question: 'Will more fluids (ammonia, CO2, other refrigerants) be added?',
-		answer: `Possibly. Steam and R-134a are the current scope, each covering saturated,
-			superheated, and two-phase states (steam adds compressed liquid). Ammonia and other
-			refrigerants are natural extensions if there's demand, but nothing beyond these two
-			fluids is built yet.`,
+		question: 'Why do my ammonia table values differ from my textbook?',
+		answer: `Two usual reasons. First, reference state: these ammonia tables use the IIR
+			convention (h = 200 kJ/kg and s = 1 kJ/(kg·K) for saturated liquid at 0°C). If your
+			textbook sets h and s to zero at another state, every h and s is shifted by a
+			constant, though differences such as h2 - h1 are identical. Second, vintage: older
+			printed tables were built from older equations of state, so values can differ in the
+			3rd or 4th significant digit. These tables are generated from a reference ammonia
+			equation of state at fixed rows and checked against NIST Chemistry WebBook; the site
+			still interpolates linearly between the rows shown.`,
+	},
+	{
+		question: 'Will more fluids (CO2, other refrigerants) be added?',
+		answer: `Possibly. Steam, R-134a and ammonia (R-717) are the current scope, each covering
+			saturated, superheated, and two-phase states (steam adds compressed liquid). CO2 and
+			other refrigerants are natural extensions, but nothing beyond these three fluids is
+			built yet.`,
 	},
 ];
 ---

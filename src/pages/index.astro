@@ -12,12 +12,17 @@ const fluids = [
 		subtitle: 'Refrigerant — saturated, superheated & two-phase',
 		href: '/r134a/properties',
 	},
+	{
+		name: 'Ammonia (R-717)',
+		subtitle: 'Refrigerant — saturated, superheated & two-phase',
+		href: '/ammonia/properties',
+	},
 ];
 ---
 
 <Layout
-	title="Interactive Steam & R-134a Property Tables"
-	description="Interactive steam and R-134a property tables with linear interpolation, saturated, superheated, and two-phase states, with bracketing rows shown."
+	title="Interactive Steam, R-134a & Ammonia Property Tables"
+	description="Interactive steam, R-134a and ammonia (R-717) property tables with linear interpolation: saturated, superheated, and two-phase states, with bracketing rows shown."
 >
 	<div class="flex flex-col items-start gap-6 py-12">
 		<h1 class="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
@@ -28,7 +33,7 @@ const fluids = [
 			interpolation, exactly as you'd compute it by hand.
 		</p>
 
-		<div class="grid w-full gap-4 sm:grid-cols-2">
+		<div class="grid w-full gap-4 sm:grid-cols-2 lg:grid-cols-3">
 			{
 				fluids.map(({ name, subtitle, href }) => (
 					<a

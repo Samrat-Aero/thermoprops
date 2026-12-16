@@ -1,0 +1,55 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import PropertiesCalculator from '../../components/PropertiesCalculator.astro';
+import type { SatTempRow, SatPressureRow, SuperheatedBlock } from '../../lib/interpolation';
+import satTempDataRaw from '../../data/ammonia/sat-temp.json';
+import satPressureDataRaw from '../../data/ammonia/sat-pressure.json';
+import superheatedDataRaw from '../../data/ammonia/superheated.json';
+
+const satTempData = satTempDataRaw as SatTempRow[];
+const satPressureData = satPressureDataRaw as SatPressureRow[];
+const superheatedData = superheatedDataRaw as SuperheatedBlock[];
+
+const pageDescription =
+	'Look up Ammonia (R-717) refrigerant properties — saturated, superheated, two-phase — with linear interpolation showing the bracketing rows used.';
+
+const jsonLd = {
+	'@context': 'https://schema.org',
+	'@type': 'WebApplication',
+	name: 'Ammonia (R-717) Refrigerant Property Tables',
+	description: pageDescription,
+	applicationCategory: 'EducationalApplication',
+	operatingSystem: 'Any',
+	offers: {
+		'@type': 'Offer',
+		price: '0',
+		priceCurrency: 'USD',
+	},
+};
+---
+
+<Layout title="Ammonia (R-717) Refrigerant Property Tables" description={pageDescription}>
+	<script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+
+	<div class="mb-6">
+		<h1 class="font-display text-3xl font-semibold tracking-tight">Ammonia (R-717) Property Finder</h1>
+		<p class="mt-2 max-w-2xl text-text-muted">
+			Choose a lookup mode: saturated properties by temperature or pressure, superheated
+			properties by pressure and temperature, two-phase mixture properties from quality, or
+			find a superheated state from a known property (h, s, u, or v). Values not present in
+			the table are found by linear interpolation between the nearest rows.
+		</p>
+	</div>
+
+	<PropertiesCalculator
+		fluidId="ammonia"
+		satTempData={satTempData}
+		satPressureData={satPressureData}
+		superheatedData={superheatedData}
+	/>
+
+	<p class="mt-6 max-w-2xl text-sm text-text-muted">
+		Looking for a different fluid? <a href="/" class="text-primary hover:underline">Back to all fluids</a>
+		&middot; <a href="/steam/properties" class="text-primary hover:underline">Steam Property Finder</a>
+	</p>
+</Layout>
