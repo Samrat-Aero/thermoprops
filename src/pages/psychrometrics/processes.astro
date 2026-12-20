@@ -1,0 +1,477 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import tableRaw from '../../data/psychrometrics/sat-water-1c.json';
+import { STANDARD_PRESSURE_KPA, P_MIN_KPA, P_MAX_KPA } from '../../lib/psychrometrics';
+
+const pageDescription =
+	'Psychrometric process calculator for air-conditioning design: heating, cooling and dehumidification, cooling coil with apparatus dew point and bypass factor, adiabatic mixing, evaporative cooling, and supply air for given room loads, with a chart of the process.';
+
+const jsonLd = {
+	'@context': 'https://schema.org',
+	'@type': 'WebApplication',
+	name: 'Psychrometric Process Calculator',
+	description: pageDescription,
+	applicationCategory: 'EducationalApplication',
+	operatingSystem: 'Any',
+	offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+};
+
+const tabs = [
+	{ id: 'states', label: 'Between two states' },
+	{ id: 'coil', label: 'Cooling coil (ADP, BPF)' },
+	{ id: 'mix', label: 'Mixing' },
+	{ id: 'evap', label: 'Evaporative cooling' },
+	{ id: 'room', label: 'Room supply air' },
+];
+const input =
+	'w-full rounded-md border border-border bg-bg px-3 py-2 font-mono text-base text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+---
+
+<Layout title="Psychrometric Process Calculator for A/C Design" description={pageDescription}>
+	<script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+	<script id="psy-data" type="application/json" set:html={JSON.stringify(tableRaw)} />
+
+	<div class="mb-6">
+		<h1 class="font-display text-3xl font-semibold tracking-tight">Psychrometric Process Calculator</h1>
+		<p class="mt-2 max-w-2xl text-text-muted">
+			A design tool for air-conditioning processes: you choose the process and the conditions, and it finds the
+			states, the air and water flows and the heat transfer, and draws the process on a psychrometric chart. Only
+			need the properties of one moist-air state, with the table rows shown?
+			<a href="/psychrometrics" class="text-primary hover:underline">Use the properties finder</a>.
+		</p>
+	</div>
+
+	<div class="overflow-hidden rounded-lg border border-border bg-surface shadow-sm">
+		<div class="flex flex-wrap items-end gap-4 border-b border-border px-6 py-4">
+			<div>
+				<label for="proc-P" class="block text-sm font-medium">Total pressure</label>
+				<div class="mt-1 flex items-center gap-2">
+					<input id="proc-P" type="number" inputmode="decimal" step="any" value={STANDARD_PRESSURE_KPA} class={input + ' max-w-[10rem]'} />
+					<span class="font-mono text-sm text-text-muted">kPa</span>
+				</div>
+				<p class="mt-1 text-xs text-text-muted">{P_MIN_KPA}–{P_MAX_KPA} kPa; applies to every state</p>
+			</div>
+		</div>
+		<div class="flex flex-wrap gap-1 border-b border-border px-6 pt-4" role="tablist" aria-label="Process type">
+			{
+				tabs.map((t, i) => (
+					<button
+						type="button"
+						role="tab"
+						id={`ptab-${t.id}`}
+						aria-selected={i === 0 ? 'true' : 'false'}
+						aria-controls={`ppanel-${t.id}`}
+						tabindex={i === 0 ? 0 : -1}
+						class="ptab rounded-t-md border border-b-0 border-transparent px-4 py-2 text-sm font-medium text-text-muted transition-colors duration-150 ease-out hover:text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+					>
+						{t.label}
+					</button>
+				))
+			}
+		</div>
+		<div id="proc-panels"></div>
+		<div id="proc-error" role="alert" class="mx-6 mb-6 hidden rounded-md border border-border bg-danger-bg px-4 py-3 text-sm text-danger"></div>
+
+		<div id="proc-results" class="hidden border-t border-border px-6 py-6">
+			<h2 class="font-display text-base font-semibold">Process results</h2>
+			<dl id="proc-tiles" class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"></dl>
+			<div id="proc-notes" class="mt-4 space-y-1 text-sm text-text-muted"></div>
+			<h2 class="mt-6 font-display text-base font-semibold">States</h2>
+			<div class="mt-2 overflow-x-auto">
+				<table id="proc-states" class="w-full min-w-[480px] text-left font-mono text-sm"></table>
+			</div>
+		</div>
+	</div>
+
+	<section id="psy-chart" class="mt-6 hidden rounded-md border border-border">
+		<div class="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+			<h2 class="font-display text-base font-semibold">Psychrometric chart</h2>
+			<div class="flex flex-wrap items-center gap-2">
+				<div id="psy-views" class="flex gap-2" role="group" aria-label="Chart range">
+					<button type="button" data-view="standard" class="rounded-md border border-border px-3 py-1 text-xs font-medium transition-colors duration-150 ease-out">0–50 &deg;C</button>
+					<button type="button" data-view="full" class="rounded-md border border-border px-3 py-1 text-xs font-medium transition-colors duration-150 ease-out">Full range</button>
+				</div>
+				<div class="flex gap-1" role="group" aria-label="Zoom">
+					<button type="button" id="psy-zoom-in" aria-label="Zoom in" class="w-8 rounded-md border border-border py-1 text-sm font-medium transition-colors duration-150 ease-out hover:bg-surface-alt">+</button>
+					<button type="button" id="psy-zoom-out" aria-label="Zoom out" class="w-8 rounded-md border border-border py-1 text-sm font-medium transition-colors duration-150 ease-out hover:bg-surface-alt">&minus;</button>
+					<button type="button" id="psy-zoom-reset" class="rounded-md border border-border px-3 py-1 text-xs font-medium transition-colors duration-150 ease-out hover:bg-surface-alt">Reset</button>
+				</div>
+			</div>
+		</div>
+		<div class="px-4 py-4">
+			<div id="psy-canvas" class="w-full select-none" style="touch-action: pan-y pinch-zoom;"></div>
+			<p id="psy-readout" class="mt-2 h-5 font-mono text-xs text-text-muted" aria-hidden="true"></p>
+			<p class="mt-2 text-xs text-text-muted">
+				Orange markers = the states of your process, joined by a dashed line (a straight chord; mixing is exactly
+				straight on an h&ndash;W chart and very nearly so here). Bold curve = saturation; thin teal = constant RH; dotted grey = constant
+				enthalpy; dashed orange = constant wet-bulb. Read numbers from the results, not from the chart.
+			</p>
+		</div>
+	</section>
+
+	<section class="mt-8 max-w-3xl space-y-4 text-sm text-text-muted">
+		<h2 class="font-display text-lg font-semibold text-text">Assumptions and conventions</h2>
+		<ul class="list-disc space-y-1 pl-5">
+			<li>Moist air is an ideal-gas mixture of dry air and water vapour; properties come from the same 1 &deg;C saturated-water table and relations as the properties finder (range 0.01&ndash;60 &deg;C).</li>
+			<li>All flows are kg/s of <em>dry</em> air; a volume flow is converted at the inlet state of that stream. Heat Q &gt; 0 is heat added to the air; cooling is negative.</li>
+			<li>Sensible = temperature change at the inlet humidity ratio; latent = humidity change at the outlet temperature; they add up to the air-side enthalpy change m(h<sub>2</sub> &minus; h<sub>1</sub>). The coil or heater load also includes the enthalpy of the water leaving (condensate) or entering (humidifier).</li>
+			<li>Cooling coil: the leaving air is the entering air mixed with the air at the apparatus dew point in the ratio BPF : (1 &minus; BPF), by mass &mdash; humidity ratio and enthalpy are mass-weighted, so the chart line is a chord to the ADP.</li>
+			<li>Evaporative cooler: the leaving air lies on the entering wet-bulb line, T<sub>2</sub> = T<sub>1</sub> &minus; &epsilon;(T<sub>1</sub> &minus; T<sub>wb1</sub>).</li>
+			<li>Room supply air: with room loads Q<sub>s</sub> and Q<sub>l</sub> and your chosen supply temperature, Q<sub>s</sub> = m[h(T<sub>r</sub>,W<sub>s</sub>) &minus; h(T<sub>s</sub>,W<sub>s</sub>)] and Q<sub>l</sub> = m(W<sub>r</sub> &minus; W<sub>s</sub>)h<sub>g</sub>(T<sub>r</sub>) are solved for the air flow m and the supply humidity ratio W<sub>s</sub>.</li>
+		</ul>
+		<p>
+			The choices that make it a design &mdash; the process, the coil ADP and bypass factor, the supply temperature,
+			the effectiveness, the end conditions &mdash; are yours; the page does the balances. The moist-air model was
+			compared with an independent real-gas implementation (see the properties finder for the accuracy figures), and
+			each process is tested for dry-air, water and energy balance.
+		</p>
+	</section>
+</Layout>
+
+<script>
+	import { psyState, PsyError, STANDARD_PRESSURE_KPA, P_MIN_KPA, P_MAX_KPA, type KnownWith, type PsySatRow, type PsyState } from '../../lib/psychrometrics';
+	import { buildPsychroModel, type PsyChartModel, type PsyMarker } from '../../lib/psychro-chart';
+	import { createPsyChartView } from '../../lib/psy-chart-view';
+	import { coilExit, evaporativeCooler, massFlowFromVolume, mixStreams, roomSupply, twoStateProcess, type ProcessResult, type WaterStream } from '../../lib/psy-processes';
+
+	const table = JSON.parse(document.getElementById('psy-data')!.textContent!) as PsySatRow[];
+	const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+	const INPUT =
+		'w-full rounded-md border border-border bg-bg px-3 py-2 font-mono text-base text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+	const SELECT = INPUT.replace('font-mono ', '');
+	const BTN =
+		'rounded-md bg-primary px-5 py-2 font-medium text-primary-foreground transition-colors duration-150 ease-out hover:bg-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+
+	const KNOW: Record<KnownWith, { label: string; unit: string }> = {
+		RH: { label: 'Relative humidity', unit: '%' },
+		Twb: { label: 'Wet-bulb temperature', unit: '°C' },
+		Tdp: { label: 'Dew-point temperature', unit: '°C' },
+		W: { label: 'Humidity ratio', unit: 'kg/kg' },
+		h: { label: 'Enthalpy', unit: 'kJ/kg' },
+	};
+
+	const field = (id: string, label: string, unit: string, extra = '') => `
+		<div>
+			<label for="${id}" class="block text-sm font-medium">${label}</label>
+			<div class="mt-1 flex items-center gap-2">
+				<input id="${id}" type="number" inputmode="decimal" step="any" ${extra} class="${INPUT}" />
+				<span class="font-mono text-sm text-text-muted">${unit}</span>
+			</div>
+		</div>`;
+	const select = (id: string, label: string, options: [string, string][]) => `
+		<div>
+			<label for="${id}" class="block text-sm font-medium">${label}</label>
+			<select id="${id}" class="mt-1 ${SELECT}">${options.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
+		</div>`;
+	const stateGroup = (p: string, title: string, defaults: [string, string, string]) => `
+		<fieldset class="rounded-md border border-border px-4 py-3">
+			<legend class="px-1 text-sm font-semibold">${title}</legend>
+			<div class="grid gap-3 sm:grid-cols-3">
+				${field(`${p}-T`, 'Dry-bulb temperature', '°C', `value="${defaults[0]}"`)}
+				${select(`${p}-know`, 'Second property', Object.entries(KNOW).map(([k, v]) => [k, v.label] as [string, string]))}
+				${field(`${p}-value`, 'Value', '<span id="' + p + '-unit">%</span>', `value="${defaults[2]}"`)}
+			</div>
+		</fieldset>`;
+	const flowGroup = (p: string, label = 'Air flow', def = '1') => `
+		<div class="grid gap-3 sm:grid-cols-2">
+			${select(`${p}-flowbasis`, `${label} given as`, [['mass', 'Dry-air mass flow (kg/s)'], ['vol', 'Volume flow at the inlet (m³/s)']])}
+			${field(`${p}-flow`, `${label}`, '', `value="${def}" min="0"`)}
+		</div>`;
+	const submit = (id: string) => `<div><button type="submit" id="${id}" class="${BTN}">Calculate</button></div>`;
+
+	const PANELS: Record<string, string> = {
+		states: `
+			<form data-form="states" novalidate class="flex flex-col gap-4 px-6 py-6">
+				<p class="text-sm text-text-muted">Give the entering and the leaving state; get the heat, the water added or removed and the sensible/latent split. Covers sensible heating or cooling, humidification and dehumidification.</p>
+				${stateGroup('s1', 'State 1 (inlet)', ['30', 'RH', '60'])}
+				${stateGroup('s2', 'State 2 (outlet)', ['14', 'RH', '90'])}
+				${flowGroup('st')}
+				<div class="grid gap-3 sm:grid-cols-3">
+					${select('st-water', 'Water crossing the boundary', [['auto', 'Automatic (condensate at T₂, added water at T₁), liquid'], ['liquid', 'Liquid at temperature below'], ['vapour', 'Saturated vapour at temperature below']])}
+					${field('st-water-T', 'Water temperature', '°C', 'placeholder="auto"')}
+				</div>
+				${submit('go-states')}
+			</form>`,
+		coil: `
+			<form data-form="coil" novalidate class="flex flex-col gap-4 px-6 py-6">
+				<p class="text-sm text-text-muted">Cooling and dehumidifying coil: choose the apparatus dew point and the bypass factor; get the leaving air, the coil load, the condensate and the sensible heat factor.</p>
+				${stateGroup('c1', 'Entering air', ['30', 'RH', '60'])}
+				<div class="grid gap-3 sm:grid-cols-3">
+					${field('c-adp', 'Apparatus dew point', '°C', 'value="10"')}
+					${field('c-bpf', 'Bypass factor (0–1)', '', 'value="0.2" min="0" max="1"')}
+					${field('c-cond', 'Condensate leaves at', '°C', 'placeholder="coil exit T"')}
+				</div>
+				${flowGroup('c')}
+				${submit('go-coil')}
+			</form>`,
+		mix: `
+			<form data-form="mix" novalidate class="flex flex-col gap-4 px-6 py-6">
+				<p class="text-sm text-text-muted">Adiabatic mixing of two air streams (for example return air and outdoor air): mass and energy balance on dry air and water.</p>
+				${stateGroup('m1', 'Stream 1 (e.g. return air)', ['25', 'RH', '50'])}
+				${flowGroup('m1', 'Stream 1 flow', '3')}
+				${stateGroup('m2', 'Stream 2 (e.g. outdoor air)', ['35', 'RH', '45'])}
+				${flowGroup('m2', 'Stream 2 flow', '1')}
+				${submit('go-mix')}
+			</form>`,
+		evap: `
+			<form data-form="evap" novalidate class="flex flex-col gap-4 px-6 py-6">
+				<p class="text-sm text-text-muted">Direct evaporative cooler: leaving air lies on the entering wet-bulb line, set by the saturation effectiveness.</p>
+				${stateGroup('e1', 'Entering air', ['38', 'RH', '20'])}
+				<div class="grid gap-3 sm:grid-cols-3">${field('e-eff', 'Saturation effectiveness', '%', 'value="85" min="1" max="100"')}</div>
+				${flowGroup('e')}
+				${submit('go-evap')}
+			</form>`,
+		room: `
+			<form data-form="room" novalidate class="flex flex-col gap-4 px-6 py-6">
+				<p class="text-sm text-text-muted">Supply air for given room loads: choose the room condition, the sensible and latent loads and the supply temperature; get the air flow and the supply-air state.</p>
+				${stateGroup('r1', 'Room air', ['25', 'RH', '50'])}
+				<div class="grid gap-3 sm:grid-cols-3">
+					${field('r-qs', 'Room sensible load', 'kW', 'value="12" min="0"')}
+					${field('r-ql', 'Room latent load', 'kW', 'value="3" min="0"')}
+					${field('r-ts', 'Supply dry-bulb temperature', '°C', 'value="13"')}
+				</div>
+				${submit('go-room')}
+			</form>`,
+	};
+	const panelsEl = $('proc-panels');
+	panelsEl.innerHTML = Object.entries(PANELS)
+		.map(([id, html]) => `<div id="ppanel-${id}" role="tabpanel" aria-labelledby="ptab-${id}" class="${id === 'states' ? '' : 'hidden'}">${html}</div>`)
+		.join('');
+
+	// ---- tabs ----
+	const tabBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('.ptab'));
+	function selectTab(id: string) {
+		tabBtns.forEach((b) => {
+			const on = b.id === `ptab-${id}`;
+			b.setAttribute('aria-selected', String(on));
+			b.tabIndex = on ? 0 : -1;
+			b.classList.toggle('border-border', on);
+			b.classList.toggle('bg-surface', on);
+			b.classList.toggle('text-text', on);
+			b.classList.toggle('text-text-muted', !on);
+		});
+		Object.keys(PANELS).forEach((k) => $(`ppanel-${k}`).classList.toggle('hidden', k !== id));
+		$('proc-error').classList.add('hidden');
+	}
+	tabBtns.forEach((b) => b.addEventListener('click', () => selectTab(b.id.replace('ptab-', ''))));
+	tabBtns.forEach((b, i) =>
+		b.addEventListener('keydown', (e) => {
+			if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+			const n = tabBtns[(i + (e.key === 'ArrowRight' ? 1 : tabBtns.length - 1)) % tabBtns.length];
+			n.focus();
+			selectTab(n.id.replace('ptab-', ''));
+		})
+	);
+	selectTab('states');
+
+	// unit label follows the chosen second property
+	document.querySelectorAll<HTMLSelectElement>('select[id$="-know"]').forEach((sel) => {
+		const p = sel.id.replace('-know', '');
+		const upd = () => {
+			const k = KNOW[sel.value as KnownWith];
+			$(`${p}-unit`).textContent = k.unit;
+			(document.getElementById(`${p}-value`) as HTMLInputElement).setAttribute('aria-label', k.label);
+		};
+		sel.addEventListener('change', upd);
+		upd();
+	});
+
+	// ---- helpers ----
+	const num = (id: string) => {
+		const raw = (document.getElementById(id) as HTMLInputElement).value.trim();
+		if (raw === '') return NaN;
+		return Number(raw);
+	};
+	const must = (v: number, what: string) => {
+		if (Number.isNaN(v)) throw new PsyError(`Enter a numeric value for: ${what}.`);
+		return v;
+	};
+	const getP = () => {
+		const P = must(num('proc-P'), 'total pressure');
+		if (!(P >= P_MIN_KPA && P <= P_MAX_KPA)) throw new PsyError(`Total pressure must be between ${P_MIN_KPA} and ${P_MAX_KPA} kPa.`);
+		return P;
+	};
+	const readState = (p: string, P: number, label: string) =>
+		psyState(table, must(num(`${p}-T`), `${label} dry-bulb temperature`), P, (document.getElementById(`${p}-know`) as HTMLSelectElement).value as KnownWith, must(num(`${p}-value`), `${label} second property`));
+	const readFlow = (p: string, s: PsyState, label: string) => {
+		const v = must(num(`${p}-flow`), label);
+		if (!(v > 0)) throw new PsyError(`${label} must be positive.`);
+		return (document.getElementById(`${p}-flowbasis`) as HTMLSelectElement).value === 'vol' ? massFlowFromVolume(s, v) : v;
+	};
+
+	let model: PsyChartModel | null = null;
+	let modelP = NaN;
+	const chart = createPsyChartView({
+		box: $('psy-chart'),
+		canvas: $('psy-canvas'),
+		readout: $('psy-readout'),
+		viewButtons: Array.from(document.querySelectorAll<HTMLButtonElement>('#psy-views button')),
+		zoomIn: $('psy-zoom-in'),
+		zoomOut: $('psy-zoom-out'),
+		zoomReset: $<HTMLButtonElement>('psy-zoom-reset'),
+	});
+
+	const f = (v: number, d: number) => (Math.abs(v) < 5e-13 ? (0).toFixed(d) : v.toFixed(d));
+	const badge = '<span class="mt-1 inline-block rounded-full border border-accent-border bg-accent-bg px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-accent">Calculated</span>';
+	const tile = (label: string, unit: string, value: string) => `
+		<div class="rounded-md border border-border bg-bg px-3 py-2">
+			<dt class="text-xs text-text-muted">${label} <span class="text-[10px]">(${unit})</span></dt>
+			<dd class="font-mono text-sm font-medium">${value}</dd>
+			${badge}
+		</div>`;
+
+	function statesTable(cols: [string, PsyState][]) {
+		const rows: [string, (s: PsyState) => string][] = [
+			['T (°C)', (s) => f(s.T_C, 2)],
+			['RH (%)', (s) => f(s.RH * 100, 2)],
+			['W (kg/kg)', (s) => f(s.W, 5)],
+			['h (kJ/kg da)', (s) => f(s.h_kJkgDa, 2)],
+			['v (m³/kg da)', (s) => f(s.v_m3kgDa, 4)],
+			['T<sub>dp</sub> (°C)', (s) => f(s.Tdp_C, 2)],
+			['T<sub>wb</sub> (°C)', (s) => f(s.Twb_C, 2)],
+		];
+		$('proc-states').innerHTML =
+			`<thead><tr class="border-b border-border"><th class="py-2 pr-4 font-medium text-text-muted">Property</th>${cols.map(([n]) => `<th class="py-2 pr-4 font-medium">${n}</th>`).join('')}</tr></thead><tbody>` +
+			rows
+				.map(([n, g]) => `<tr class="border-b border-border/60 last:border-0"><td class="py-1.5 pr-4 text-text-muted">${n}</td>${cols.map(([, s]) => `<td class="py-1.5 pr-4">${g(s)}</td>`).join('')}</tr>`)
+				.join('') +
+			'</tbody>';
+	}
+
+	function processTiles(r: ProcessResult, coolingTR: boolean) {
+		const t = [
+			tile('ṁ<sub>da</sub>', 'kg/s', f(r.m_da, 4)),
+			tile('Δh', 'kJ/kg da', f(r.dh, 2)),
+			tile('ΔW', 'kg/kg', f(r.dW, 5)),
+			tile('Sensible Q<sub>s</sub>', 'kW', f(r.Q_sens, 2)),
+			tile('Latent Q<sub>l</sub>', 'kW', f(r.Q_lat, 2)),
+			tile('Air-side m·Δh', 'kW', f(r.Q_air, 2)),
+			tile('Water added (+) / removed (−)', 'kg/h', f(r.water_kgs * 3600, 2)),
+			tile('Heat to the air (coil / heater)', 'kW', f(r.Q_net, 2)),
+		];
+		if (r.shf !== null) t.push(tile('Sensible heat factor', '—', f(r.shf, 3)));
+		if (coolingTR && r.Q_net < 0) t.push(tile('Cooling load', 'TR (3.517 kW)', f(-r.Q_net / 3.517, 2)));
+		return t.join('');
+	}
+
+	function show(tiles: string, notes: string[], cols: [string, PsyState][], markers: PsyMarker[], joins: [number, number][], P: number) {
+		$('proc-error').classList.add('hidden');
+		$('proc-tiles').innerHTML = tiles;
+		$('proc-notes').innerHTML = notes.map((n) => `<p>${n}</p>`).join('');
+		statesTable(cols);
+		$('proc-results').classList.remove('hidden');
+		if (!model || modelP !== P) {
+			model = buildPsychroModel(table, P);
+			modelP = P;
+		}
+		chart.show(model, markers, joins);
+	}
+
+	function fail(message: string) {
+		const box = $('proc-error');
+		box.textContent = message;
+		box.classList.remove('hidden');
+		$('proc-results').classList.add('hidden');
+		chart.hide();
+	}
+
+	const mk = (label: string, s: PsyState): PsyMarker => ({ label, T_C: s.T_C, W: s.W });
+
+	const HANDLERS: Record<string, (P: number) => void> = {
+		states(P) {
+			const s1 = readState('s1', P, 'State 1');
+			const s2 = readState('s2', P, 'State 2');
+			const m = readFlow('st', s1, 'Air flow');
+			const mode = (document.getElementById('st-water') as HTMLSelectElement).value;
+			let water: WaterStream | undefined;
+			if (mode !== 'auto') water = { kind: mode as 'liquid' | 'vapour', T_C: must(num('st-water-T'), 'water temperature') };
+			const r = twoStateProcess(table, s1, s2, m, water);
+			const notes = [
+				`Sensible = m[h(T₂,W₁) − h(T₁,W₁)]; latent = m[h(T₂,W₂) − h(T₂,W₁)]; heat to the air = m(h₂ − h₁) − ṁ<sub>w</sub> h<sub>w</sub> with h<sub>w</sub> = ${f(r.h_water, 2)} kJ/kg for the water ${r.dW < 0 ? 'leaving as condensate' : r.dW > 0 ? 'added' : '(none)'}.`,
+			];
+			show(processTiles(r, true), notes, [['1 (inlet)', s1], ['2 (outlet)', s2]], [mk('1', s1), mk('2', s2)], [[0, 1]], P);
+		},
+		coil(P) {
+			const s1 = readState('c1', P, 'Entering air');
+			const adpT = must(num('c-adp'), 'apparatus dew point');
+			const bpf = must(num('c-bpf'), 'bypass factor');
+			const { adp, exit } = coilExit(table, s1, adpT, bpf, P);
+			const m = readFlow('c', s1, 'Air flow');
+			const condT = Number.isNaN(num('c-cond')) ? undefined : num('c-cond');
+			const water: WaterStream | undefined = condT === undefined ? undefined : { kind: 'liquid', T_C: condT };
+			const r = twoStateProcess(table, s1, exit, m, water);
+			const notes = [
+				`Leaving air = BPF × entering air + (1 − BPF) × air at the apparatus dew point (mass-weighted W and h). Contact factor = ${f(1 - bpf, 3)}.`,
+				`Condensate: ${f(-r.water_kgs * 3600, 2)} kg/h, leaving as liquid at ${f(condT ?? exit.T_C, 2)} °C (h = ${f(r.h_water, 2)} kJ/kg).`,
+			];
+			if (exit.W > s1.W) notes.push('The leaving air is more humid than the entering air (no dehumidification) because the ADP is above the entering dew point.');
+			show(processTiles(r, true), notes, [['1 (entering)', s1], ['2 (leaving)', exit], ['ADP', adp]], [mk('1', s1), mk('2', exit), mk('ADP', adp)], [[0, 2]], P);
+		},
+		mix(P) {
+			const a = readState('m1', P, 'Stream 1');
+			const b = readState('m2', P, 'Stream 2');
+			const ma = readFlow('m1', a, 'Stream 1 flow');
+			const mb = readFlow('m2', b, 'Stream 2 flow');
+			const r = mixStreams(table, a, ma, b, mb, P);
+			const tiles = [
+				tile('ṁ<sub>da,1</sub>', 'kg/s', f(ma, 4)),
+				tile('ṁ<sub>da,2</sub>', 'kg/s', f(mb, 4)),
+				tile('ṁ<sub>da,3</sub>', 'kg/s', f(r.m_total, 4)),
+				tile('Mixed T', '°C', f(r.mixed.T_C, 2)),
+				tile('Mixed RH', '%', f(r.mixed.RH * 100, 2)),
+				tile('Mixed W', 'kg/kg', f(r.mixed.W, 5)),
+				tile('Mixed h', 'kJ/kg da', f(r.mixed.h_kJkgDa, 2)),
+				tile('Stream 1 mass fraction', '—', f(ma / r.m_total, 4)),
+			].join('');
+			show(tiles, ['W₃ = (m₁W₁ + m₂W₂)/(m₁ + m₂) and h₃ = (m₁h₁ + m₂h₂)/(m₁ + m₂); T₃ is found from W₃ and h₃. The state lies on the straight line joining the two streams on an h–W chart.'], [['1', a], ['2', b], ['3 (mixed)', r.mixed]], [mk('1', a), mk('2', b), mk('3', r.mixed)], [[0, 2], [1, 2]], P);
+		},
+		evap(P) {
+			const s1 = readState('e1', P, 'Entering air');
+			const eff = must(num('e-eff'), 'effectiveness') / 100;
+			const s2 = evaporativeCooler(table, s1, eff, P);
+			const m = readFlow('e', s1, 'Air flow');
+			const r = twoStateProcess(table, s1, s2, m, { kind: 'liquid', T_C: s1.Twb_C });
+			const tiles = [
+				tile('ṁ<sub>da</sub>', 'kg/s', f(m, 4)),
+				tile('Temperature drop', '°C', f(s1.T_C - s2.T_C, 2)),
+				tile('Leaving T', '°C', f(s2.T_C, 2)),
+				tile('Leaving RH', '%', f(s2.RH * 100, 2)),
+				tile('Water evaporated', 'kg/h', f(r.water_kgs * 3600, 2)),
+				tile('Sensible cooling', 'kW', f(r.Q_sens, 2)),
+				tile('Latent gain', 'kW', f(r.Q_lat, 2)),
+				tile('Heat exchange with surroundings', 'kW', f(r.Q_net, 3)),
+			].join('');
+			show(tiles, ['Water is supplied as liquid at the entering wet-bulb temperature, so the heat exchange with the surroundings is zero (adiabatic): the sensible cooling equals the latent gain.'], [['1 (entering)', s1], ['2 (leaving)', s2]], [mk('1', s1), mk('2', s2)], [[0, 1]], P);
+		},
+		room(P) {
+			const room = readState('r1', P, 'Room air');
+			const Qs = must(num('r-qs'), 'sensible load');
+			const Ql = must(num('r-ql'), 'latent load');
+			const Ts = must(num('r-ts'), 'supply temperature');
+			const r = roomSupply(table, room, Qs, Ql, Ts, P);
+			const tiles = [
+				tile('Supply dry-air flow', 'kg/s', f(r.m_da, 4)),
+				tile('Supply volume flow', 'm³/s', f(r.V_supply_m3s, 4)),
+				tile('Supply volume flow', 'L/s', f(r.V_supply_m3s * 1000, 1)),
+				tile('Supply W', 'kg/kg', f(r.supply.W, 5)),
+				tile('Supply RH', '%', f(r.supply.RH * 100, 2)),
+				tile('Room sensible heat factor', '—', f(r.shf, 3)),
+				tile('Total room load', 'kW', f(Qs + Ql, 2)),
+				tile('Total room load', 'TR (3.517 kW)', f((Qs + Ql) / 3.517, 2)),
+			].join('');
+			show(tiles, ['The supply air must arrive at the chosen temperature with exactly the humidity ratio that absorbs the latent load at this air flow; if that humidity ratio is above saturation, the page tells you to raise the supply temperature or cut the latent load.'], [['Room', room], ['Supply', r.supply]], [mk('Room', room), mk('Supply', r.supply)], [[0, 1]], P);
+		},
+	};
+
+	panelsEl.querySelectorAll<HTMLFormElement>('form').forEach((form) =>
+		form.addEventListener('submit', (e) => {
+			e.preventDefault();
+			try {
+				HANDLERS[form.dataset.form!](getP());
+			} catch (err) {
+				if (err instanceof PsyError) fail(err.message);
+				else throw err;
+			}
+		})
+	);
+</script>

@@ -118,6 +118,10 @@ const input =
 				locating the state &mdash; read numbers from the results above, not from the chart.
 			</p>
 			<p class="mt-1 text-xs text-text-muted">Zoom with the + / &minus; buttons or Ctrl/&#8984; + scroll wheel; drag with the mouse to pan; Reset returns to the chosen range.</p>
+			<p class="mt-3 text-sm text-text-muted">
+				Designing a process (cooling coil, mixing, evaporative cooling, room supply air)?
+				<a href="/psychrometrics/processes" class="text-primary hover:underline">Open the process calculator</a>.
+			</p>
 		</div>
 	</section>
 
@@ -163,7 +167,7 @@ const input =
 <script>
 	import { psyState, PsyError, type KnownWith, type PsySatRow, type PsyState, type SatLookup } from '../lib/psychrometrics';
 	import { buildPsychroModel, renderPsychroChart, type PsyChartModel } from '../lib/psychro-chart';
-	import type { Bounds } from '../lib/chart';
+	import { createPsyChartView } from '../lib/psy-chart-view';
 
 	const table = JSON.parse(document.getElementById('psy-data')!.textContent!) as PsySatRow[];
 	const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -234,109 +238,17 @@ const input =
 		chartBox.classList.add('hidden');
 	}
 
-	// ---- chart state ----
 	let model: PsyChartModel | null = null;
 	let modelP = NaN;
-	let state: PsyState | null = null;
-	let view: 'standard' | 'full' = 'standard';
-	let userBounds: Bounds | null = null;
-	let lastBounds: Bounds | null = null;
-	let toData: ((x: number, y: number) => { x: number; y: number }) | null = null;
-
-	function draw() {
-		if (!state || !model) return;
-		const base = view === 'standard' ? model.standard : model.full;
-		// widen the standard range if the state would fall outside it
-		let b = userBounds ?? { ...base };
-		if (!userBounds) {
-			if (state.T_C > b.xmax) b.xmax = Math.ceil(state.T_C / 5) * 5;
-			if (state.W > b.ymax) b.ymax = Math.ceil(state.W * 200) / 200 + 0.005;
-		}
-		const geo = renderPsychroChart(model, { bounds: b, markers: [{ label: 'State', T_C: state.T_C, W: state.W }] });
-		canvas.innerHTML = geo.svg;
-		toData = geo.toData;
-		lastBounds = geo.bounds;
-		chartBox.classList.remove('hidden');
-		viewBtns.forEach((btn) => {
-			const on = btn.dataset.view === view && !userBounds;
-			btn.setAttribute('aria-pressed', String(on));
-			btn.classList.toggle('bg-surface-alt', on);
-			btn.classList.toggle('text-text', on);
-			btn.classList.toggle('text-text-muted', !on);
-		});
-		const reset = $<HTMLButtonElement>('psy-zoom-reset');
-		reset.disabled = !userBounds;
-		reset.classList.toggle('opacity-50', !userBounds);
-	}
-
-	function zoomBy(factor: number, anchor?: { x: number; y: number }) {
-		if (!lastBounds || !model) return;
-		const b = lastBounds;
-		const ax = anchor?.x ?? (b.xmin + b.xmax) / 2;
-		const ay = anchor?.y ?? (b.ymin + b.ymax) / 2;
-		const f = model.full;
-		const spanX = Math.min((f.xmax - f.xmin) * 1.5, Math.max((f.xmax - f.xmin) / 100, (b.xmax - b.xmin) * factor));
-		const spanY = Math.min((f.ymax - f.ymin) * 1.5, Math.max((f.ymax - f.ymin) / 100, (b.ymax - b.ymin) * factor));
-		const fxr = (ax - b.xmin) / (b.xmax - b.xmin);
-		const fyr = (ay - b.ymin) / (b.ymax - b.ymin);
-		userBounds = { xmin: ax - fxr * spanX, xmax: ax - fxr * spanX + spanX, ymin: ay - fyr * spanY, ymax: ay - fyr * spanY + spanY };
-		draw();
-	}
-	$('psy-zoom-in').addEventListener('click', () => zoomBy(0.7));
-	$('psy-zoom-out').addEventListener('click', () => zoomBy(1 / 0.7));
-	$('psy-zoom-reset').addEventListener('click', () => {
-		userBounds = null;
-		draw();
+	const chart = createPsyChartView({
+		box: chartBox,
+		canvas,
+		readout,
+		viewButtons: viewBtns,
+		zoomIn: $('psy-zoom-in'),
+		zoomOut: $('psy-zoom-out'),
+		zoomReset: $<HTMLButtonElement>('psy-zoom-reset'),
 	});
-	viewBtns.forEach((btn) =>
-		btn.addEventListener('click', () => {
-			view = btn.dataset.view as 'standard' | 'full';
-			userBounds = null;
-			draw();
-		})
-	);
-
-	function svgPoint(e: MouseEvent | WheelEvent | PointerEvent) {
-		const svg = canvas.querySelector('svg');
-		if (!svg) return null;
-		const r = svg.getBoundingClientRect();
-		const vb = svg.viewBox.baseVal;
-		return { px: ((e.clientX - r.left) / r.width) * vb.width, py: ((e.clientY - r.top) / r.height) * vb.height };
-	}
-	canvas.addEventListener(
-		'wheel',
-		(e) => {
-			if (!(e.ctrlKey || e.metaKey) || !toData) return;
-			const sp = svgPoint(e);
-			if (!sp) return;
-			e.preventDefault();
-			zoomBy(e.deltaY < 0 ? 0.8 : 1.25, toData(sp.px, sp.py));
-		},
-		{ passive: false }
-	);
-	let drag: { start: { px: number; py: number }; b: Bounds; toData: (x: number, y: number) => { x: number; y: number } } | null = null;
-	canvas.addEventListener('pointerdown', (e) => {
-		if (e.pointerType !== 'mouse' || e.button !== 0 || !toData || !lastBounds) return;
-		const sp = svgPoint(e);
-		if (sp) drag = { start: sp, b: lastBounds, toData };
-	});
-	window.addEventListener('pointerup', () => (drag = null));
-	canvas.addEventListener('mousemove', (e) => {
-		const sp = svgPoint(e);
-		if (!sp || !toData) return;
-		if (drag && e.buttons & 1) {
-			const a = drag.toData(drag.start.px, drag.start.py);
-			const c = drag.toData(sp.px, sp.py);
-			const dx = c.x - a.x;
-			const dy = c.y - a.y;
-			userBounds = { xmin: drag.b.xmin - dx, xmax: drag.b.xmax - dx, ymin: drag.b.ymin - dy, ymax: drag.b.ymax - dy };
-			draw();
-			return;
-		}
-		const p = toData(sp.px, sp.py);
-		readout.textContent = `cursor: T ≈ ${parseFloat(p.x.toPrecision(4))} °C, W ≈ ${parseFloat(p.y.toPrecision(3))} kg/kg`;
-	});
-	canvas.addEventListener('mouseleave', () => (readout.textContent = ''));
 
 	form.addEventListener('submit', (event) => {
 		event.preventDefault();
@@ -362,13 +274,10 @@ const input =
 			}
 			throw err;
 		}
-		state = s;
 		if (!model || modelP !== P) {
 			model = buildPsychroModel(table, P);
 			modelP = P;
 		}
-		userBounds = null;
-		view = 'standard';
 
 		grid.innerHTML = [
 			tile('T', '°C', s.T_C.toFixed(2), true),
@@ -386,6 +295,6 @@ const input =
 		brackets.innerHTML =
 			bracketTable('Dry bulb', s.sat.dryBulb) + bracketTable('Dew point', s.sat.dewPoint) + bracketTable('Wet bulb', s.sat.wetBulb);
 		results.classList.remove('hidden');
-		draw();
+		chart.show(model, [{ label: 'State', T_C: s.T_C, W: s.W }]);
 	});
 </script>

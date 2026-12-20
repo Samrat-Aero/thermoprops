@@ -44,6 +44,11 @@ properties. It does not perform problem-solving steps that require a
 student's own assumptions or judgment (e.g., compressor efficiency 
 corrections) — those remain part of the exercise, not the tool.
 
+## Psychrometrics (two separate pages, by owner decision)
+- `/psychrometrics` is a lookup only: properties of one moist-air state, saturation rows shown. Keep it free of process solving.
+- `/psychrometrics/processes` is a deliberate, separate A/C *design* tool (owner decision, Dec 2026): two-state process, cooling coil (ADP/BPF), mixing, evaporative cooler, room supply air. The "no problem-solving steps" rule applies to the lookup pages, not to this page. Student choices (ADP, BPF, supply T, effectiveness) stay inputs and are listed in the on-page assumptions.
+- Both pages share `src/lib/psychrometrics.ts`, `psychro-chart.ts`, `psy-chart-view.ts`; process maths lives in `src/lib/psy-processes.ts` (tested).
+
 ## Non-negotiable rules
 - Interpolation must be LINEAR between table rows (matches how students 
   are taught to solve these by hand) — never substitute a full equation-
