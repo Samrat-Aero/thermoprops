@@ -141,6 +141,11 @@ export function renderPsychroChart(model: PsyChartModel, opts: PsyRenderOptions)
 			}
 		} else {
 			p.push(`<path d="${d}" fill="none" stroke="var(--color-accent)" stroke-width="1" stroke-opacity="0.5" stroke-dasharray="6 3"/>`);
+			// label near the dry end of the line (W about 0.003), where the lines are well separated from the h labels
+			for (let i = c.points.length - 1; i >= 0; i--) {
+				const q = c.points[i];
+				if (q.y >= 0.003 && inside(q) && tryLabel(q, c.label!, 'var(--color-accent)', 4, 10)) break;
+			}
 		}
 	}
 	p.push(...labels);
