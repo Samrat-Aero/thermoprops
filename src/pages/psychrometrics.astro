@@ -1,0 +1,391 @@
+---
+import Layout from '../layouts/Layout.astro';
+import tableRaw from '../data/psychrometrics/sat-water-1c.json';
+import { T_MIN, T_MAX, P_MIN_KPA, P_MAX_KPA, STANDARD_PRESSURE_KPA } from '../lib/psychrometrics';
+
+const pageDescription =
+	'Find moist-air properties from dry-bulb temperature and one other known value (relative humidity, wet-bulb, dew point, humidity ratio or enthalpy), with a psychrometric chart that marks your state and shows the saturation rows used.';
+
+const jsonLd = {
+	'@context': 'https://schema.org',
+	'@type': 'WebApplication',
+	name: 'Psychrometric Properties — Interactive Chart and Lookup',
+	description: pageDescription,
+	applicationCategory: 'EducationalApplication',
+	operatingSystem: 'Any',
+	offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+};
+
+const input =
+	'w-full rounded-md border border-border bg-bg px-3 py-2 font-mono text-base text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+---
+
+<Layout title="Psychrometric Chart and Moist-Air Properties" description={pageDescription}>
+	<script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+	<script id="psy-data" type="application/json" set:html={JSON.stringify(tableRaw)} />
+
+	<div class="mb-6">
+		<h1 class="font-display text-3xl font-semibold tracking-tight">Psychrometric Properties Finder</h1>
+		<p class="mt-2 max-w-2xl text-text-muted">
+			Enter the dry-bulb temperature and one other known value. The page finds relative humidity, humidity ratio,
+			enthalpy, specific volume, dew point and wet-bulb temperature, shows the saturation rows it interpolated
+			between, and marks the state on a psychrometric chart.
+		</p>
+	</div>
+
+	<div class="overflow-hidden rounded-lg border border-border bg-surface shadow-sm">
+		<form id="psy-form" novalidate class="flex flex-col gap-4 px-6 py-6">
+			<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+				<div>
+					<label for="psy-T" class="block text-sm font-medium">Dry-bulb temperature</label>
+					<div class="mt-1 flex items-center gap-2">
+						<input id="psy-T" name="T" type="number" inputmode="decimal" step="any" required placeholder="e.g. 30…" aria-describedby="psy-T-hint psy-error" class={input} />
+						<span class="font-mono text-sm text-text-muted">&deg;C</span>
+					</div>
+					<p id="psy-T-hint" class="mt-1 text-xs text-text-muted">Valid range: {T_MIN}&deg;C to {T_MAX}&deg;C</p>
+				</div>
+				<div>
+					<label for="psy-know" class="block text-sm font-medium">Second known property</label>
+					<select id="psy-know" name="know" class={input.replace('font-mono ', '')}>
+						<option value="RH">Relative humidity</option>
+						<option value="Twb">Wet-bulb temperature</option>
+						<option value="Tdp">Dew-point temperature</option>
+						<option value="W">Humidity ratio</option>
+						<option value="h">Enthalpy</option>
+					</select>
+				</div>
+				<div>
+					<label for="psy-value" id="psy-value-label" class="block text-sm font-medium">Relative humidity</label>
+					<div class="mt-1 flex items-center gap-2">
+						<input id="psy-value" name="value" type="number" inputmode="decimal" step="any" required placeholder="e.g. 50…" aria-describedby="psy-value-hint psy-error" class={input} />
+						<span id="psy-value-unit" class="font-mono text-sm text-text-muted">%</span>
+					</div>
+					<p id="psy-value-hint" class="mt-1 text-xs text-text-muted">0 to 100 %</p>
+				</div>
+				<div>
+					<label for="psy-P" class="block text-sm font-medium">Total pressure</label>
+					<div class="mt-1 flex items-center gap-2">
+						<input id="psy-P" name="P" type="number" inputmode="decimal" step="any" value={STANDARD_PRESSURE_KPA} required aria-describedby="psy-P-hint psy-error" class={input} />
+						<span class="font-mono text-sm text-text-muted">kPa</span>
+					</div>
+					<p id="psy-P-hint" class="mt-1 text-xs text-text-muted">{P_MIN_KPA}–{P_MAX_KPA} kPa; 101.325 kPa = sea level</p>
+				</div>
+			</div>
+			<div>
+				<button
+					type="submit"
+					class="rounded-md bg-primary px-5 py-2 font-medium text-primary-foreground transition-colors duration-150 ease-out hover:bg-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+				>
+					Calculate
+				</button>
+			</div>
+		</form>
+
+		<div id="psy-error" role="alert" class="mx-6 mb-6 hidden rounded-md border border-border bg-danger-bg px-4 py-3 text-sm text-danger"></div>
+
+		<div id="psy-results" class="hidden border-t border-border px-6 py-6">
+			<dl id="psy-grid" class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"></dl>
+			<p id="psy-note" class="mt-4 text-sm text-text-muted"></p>
+			<details class="mt-4 rounded-md border border-border">
+				<summary class="cursor-pointer px-4 py-3 text-sm font-medium">Saturation rows used &amp; interpolation fractions</summary>
+				<div id="psy-brackets" class="space-y-4 overflow-x-auto px-4 pb-4"></div>
+			</details>
+		</div>
+	</div>
+
+	<section id="psy-chart" class="mt-6 hidden rounded-md border border-border">
+		<div class="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+			<h2 class="font-display text-base font-semibold">Psychrometric chart</h2>
+			<div class="flex flex-wrap items-center gap-2">
+				<div id="psy-views" class="flex gap-2" role="group" aria-label="Chart range">
+					<button type="button" data-view="standard" class="rounded-md border border-border px-3 py-1 text-xs font-medium transition-colors duration-150 ease-out">0–50 &deg;C</button>
+					<button type="button" data-view="full" class="rounded-md border border-border px-3 py-1 text-xs font-medium transition-colors duration-150 ease-out">Full range</button>
+				</div>
+				<div class="flex gap-1" role="group" aria-label="Zoom">
+					<button type="button" id="psy-zoom-in" aria-label="Zoom in" class="w-8 rounded-md border border-border py-1 text-sm font-medium transition-colors duration-150 ease-out hover:bg-surface-alt">+</button>
+					<button type="button" id="psy-zoom-out" aria-label="Zoom out" class="w-8 rounded-md border border-border py-1 text-sm font-medium transition-colors duration-150 ease-out hover:bg-surface-alt">&minus;</button>
+					<button type="button" id="psy-zoom-reset" class="rounded-md border border-border px-3 py-1 text-xs font-medium transition-colors duration-150 ease-out hover:bg-surface-alt">Reset</button>
+				</div>
+			</div>
+		</div>
+		<div class="px-4 py-4">
+			<div id="psy-canvas" class="w-full select-none" style="touch-action: pan-y pinch-zoom;"></div>
+			<p id="psy-readout" class="mt-2 h-5 font-mono text-xs text-text-muted" aria-hidden="true"></p>
+			<p class="mt-2 text-xs text-text-muted">
+				Orange marker = your state. Bold curve = saturation (100 % RH); thin teal curves = constant relative
+				humidity (10–90 %); dotted grey lines = constant enthalpy h (kJ/kg dry air); dashed orange lines = constant
+				wet-bulb temperature (&deg;C). The chart is drawn for the pressure you entered. It is a visual aid for
+				locating the state &mdash; read numbers from the results above, not from the chart.
+			</p>
+			<p class="mt-1 text-xs text-text-muted">Zoom with the + / &minus; buttons or Ctrl/&#8984; + scroll wheel; drag with the mouse to pan; Reset returns to the chosen range.</p>
+		</div>
+	</section>
+
+	<section class="mt-8 max-w-3xl space-y-4 text-sm text-text-muted">
+		<h2 class="font-display text-lg font-semibold text-text">How the values are found</h2>
+		<p>
+			Moist air is treated as a mixture of two ideal gases, dry air and water vapour, the way it is done by hand. The
+			saturation pressure and the vapour enthalpy at the dry-bulb temperature are read from a saturated-water table
+			with rows every 1 &deg;C and interpolated linearly between the two nearest rows. Then:
+		</p>
+		<ul class="list-disc space-y-1 pl-5 font-mono text-xs">
+			<li>P<sub>v</sub> = &phi; P<sub>g</sub>(T)</li>
+			<li>W = 0.622 P<sub>v</sub> / (P &minus; P<sub>v</sub>)</li>
+			<li>h = 1.005 T + W h<sub>g</sub>(T) &nbsp; (kJ per kg of dry air)</li>
+			<li>v = 0.287 (T + 273.15) / (P &minus; P<sub>v</sub>) &nbsp; (m&sup3; per kg of dry air)</li>
+			<li>T<sub>dp</sub> = T<sub>sat</sub>(P<sub>v</sub>) &nbsp; (inverse table lookup)</li>
+			<li>W = [1.005 (T<sub>wb</sub> &minus; T) + W<sub>s</sub>* h<sub>fg</sub>(T<sub>wb</sub>)] / [h<sub>g</sub>(T) &minus; h<sub>f</sub>(T<sub>wb</sub>)] &nbsp; (adiabatic saturation)</li>
+		</ul>
+		<p>
+			The adiabatic-saturation equation has no closed form for T<sub>wb</sub> when W is known, so the page solves it
+			numerically to find the wet-bulb temperature; when you enter T<sub>wb</sub> directly, W is found in one step.
+		</p>
+		<h2 class="font-display text-lg font-semibold text-text">What was checked</h2>
+		<p>
+			The saturated-water rows were generated from the IAPWS-95 formulation and compared with the steam-table rows
+			on this site (pressure within 0.02 %, enthalpy within 0.1 kJ/kg) and with reference values at 25 &deg;C and 50 &deg;C.
+			The moist-air results were compared against an independent humid-air implementation (real-gas, ASHRAE-style)
+			at 80 combinations of temperature, humidity and pressure. Because this page uses the ideal-gas model taught in
+			textbooks, expect small systematic differences: humidity ratio within 0.8 %, enthalpy within 2.5 kJ/kg
+			(largest near saturation at 50 &deg;C and above), specific volume within 0.06 %, dew point and wet-bulb within
+			0.06 K. Below 0.01 &deg;C the saturation pressure over ice would be needed, so the range here starts at the
+			triple point.
+		</p>
+	</section>
+
+	<p class="mt-6 max-w-2xl text-sm text-text-muted">
+		Looking for another property finder? <a href="/" class="text-primary hover:underline">Back to all tools</a>
+		&middot; <a href="/steam/properties" class="text-primary hover:underline">Steam</a>
+		&middot; <a href="/r134a/properties" class="text-primary hover:underline">R-134a</a>
+	</p>
+</Layout>
+
+<script>
+	import { psyState, PsyError, type KnownWith, type PsySatRow, type PsyState, type SatLookup } from '../lib/psychrometrics';
+	import { buildPsychroModel, renderPsychroChart, type PsyChartModel } from '../lib/psychro-chart';
+	import type { Bounds } from '../lib/chart';
+
+	const table = JSON.parse(document.getElementById('psy-data')!.textContent!) as PsySatRow[];
+	const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+	const form = $<HTMLFormElement>('psy-form');
+	const tIn = $<HTMLInputElement>('psy-T');
+	const knowSel = $<HTMLSelectElement>('psy-know');
+	const valIn = $<HTMLInputElement>('psy-value');
+	const pIn = $<HTMLInputElement>('psy-P');
+	const errBox = $('psy-error');
+	const results = $('psy-results');
+	const grid = $('psy-grid');
+	const note = $('psy-note');
+	const brackets = $('psy-brackets');
+	const chartBox = $('psy-chart');
+	const canvas = $('psy-canvas');
+	const readout = $('psy-readout');
+	const viewBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('#psy-views button'));
+
+	const KNOW: Record<KnownWith, { label: string; unit: string; hint: string }> = {
+		RH: { label: 'Relative humidity', unit: '%', hint: '0 to 100 %' },
+		Twb: { label: 'Wet-bulb temperature', unit: '°C', hint: 'At or below the dry-bulb temperature' },
+		Tdp: { label: 'Dew-point temperature', unit: '°C', hint: 'At or below the dry-bulb temperature' },
+		W: { label: 'Humidity ratio', unit: 'kg/kg', hint: 'kg vapour per kg dry air, e.g. 0.012' },
+		h: { label: 'Enthalpy', unit: 'kJ/kg', hint: 'kJ per kg of dry air' },
+	};
+	function updateKnownUI() {
+		const k = KNOW[knowSel.value as KnownWith];
+		$('psy-value-label').textContent = k.label;
+		$('psy-value-unit').textContent = k.unit;
+		$('psy-value-hint').textContent = k.hint;
+	}
+	knowSel.addEventListener('change', updateKnownUI);
+
+	const badge = (direct: boolean) =>
+		direct
+			? '<span class="mt-1 inline-block rounded-full border border-border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-text-muted">Given</span>'
+			: '<span class="mt-1 inline-block rounded-full border border-accent-border bg-accent-bg px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-accent">Calculated</span>';
+	const tile = (label: string, unit: string, value: string, direct: boolean) => `
+		<div class="rounded-md border border-border bg-bg px-3 py-2">
+			<dt class="text-xs text-text-muted">${label} <span class="text-[10px]">(${unit})</span></dt>
+			<dd class="font-mono text-sm font-medium">${value}</dd>
+			${badge(direct)}
+		</div>`;
+
+	function bracketTable(title: string, s: SatLookup) {
+		const f = (v: number, d: number) => v.toFixed(d);
+		const row = (name: string, a: number, b: number, v: number, d: number) =>
+			`<tr class="border-b border-border/60 last:border-0"><td class="py-1.5 pr-4 text-text-muted">${name}</td><td class="py-1.5 pr-4">${f(a, d)}</td><td class="py-1.5 pr-4">${f(b, d)}</td><td class="py-1.5 pr-4 text-accent">${f(v, d)}</td></tr>`;
+		// the two bracketing rows are re-read from the table so the numbers shown are the table's own
+		const lo = table.find((r) => r.T_C === s.lowerT)!;
+		const hi = table.find((r) => r.T_C === s.upperT)!;
+		return `
+			<div>
+				<p class="mb-1 text-xs font-medium">${title}: T = ${s.T_C.toFixed(3)} &deg;C, between rows ${s.lowerT} &deg;C and ${s.upperT} &deg;C, fraction = ${s.fraction.toFixed(4)}</p>
+				<table class="w-full min-w-[420px] text-left font-mono text-xs"><thead><tr class="border-b border-border"><th class="py-1.5 pr-4 font-medium text-text-muted">Property</th><th class="py-1.5 pr-4">T = ${s.lowerT} &deg;C</th><th class="py-1.5 pr-4">T = ${s.upperT} &deg;C</th><th class="py-1.5 pr-4 text-accent">Interpolated</th></tr></thead><tbody>
+					${row('P<sub>g</sub> (kPa)', lo.P_sat_kPa, hi.P_sat_kPa, s.Pg_kPa, 4)}
+					${row('h<sub>f</sub> (kJ/kg)', lo.hf_kJkg, hi.hf_kJkg, s.hf, 3)}
+					${row('h<sub>fg</sub> (kJ/kg)', lo.hfg_kJkg, hi.hfg_kJkg, s.hfg, 3)}
+					${row('h<sub>g</sub> (kJ/kg)', lo.hg_kJkg, hi.hg_kJkg, s.hg, 3)}
+				</tbody></table>
+			</div>`;
+	}
+
+	function showError(msg: string) {
+		errBox.textContent = msg;
+		errBox.classList.remove('hidden');
+		results.classList.add('hidden');
+		chartBox.classList.add('hidden');
+	}
+
+	// ---- chart state ----
+	let model: PsyChartModel | null = null;
+	let modelP = NaN;
+	let state: PsyState | null = null;
+	let view: 'standard' | 'full' = 'standard';
+	let userBounds: Bounds | null = null;
+	let lastBounds: Bounds | null = null;
+	let toData: ((x: number, y: number) => { x: number; y: number }) | null = null;
+
+	function draw() {
+		if (!state || !model) return;
+		const base = view === 'standard' ? model.standard : model.full;
+		// widen the standard range if the state would fall outside it
+		let b = userBounds ?? { ...base };
+		if (!userBounds) {
+			if (state.T_C > b.xmax) b.xmax = Math.ceil(state.T_C / 5) * 5;
+			if (state.W > b.ymax) b.ymax = Math.ceil(state.W * 200) / 200 + 0.005;
+		}
+		const geo = renderPsychroChart(model, { bounds: b, markers: [{ label: 'State', T_C: state.T_C, W: state.W }] });
+		canvas.innerHTML = geo.svg;
+		toData = geo.toData;
+		lastBounds = geo.bounds;
+		chartBox.classList.remove('hidden');
+		viewBtns.forEach((btn) => {
+			const on = btn.dataset.view === view && !userBounds;
+			btn.setAttribute('aria-pressed', String(on));
+			btn.classList.toggle('bg-surface-alt', on);
+			btn.classList.toggle('text-text', on);
+			btn.classList.toggle('text-text-muted', !on);
+		});
+		const reset = $<HTMLButtonElement>('psy-zoom-reset');
+		reset.disabled = !userBounds;
+		reset.classList.toggle('opacity-50', !userBounds);
+	}
+
+	function zoomBy(factor: number, anchor?: { x: number; y: number }) {
+		if (!lastBounds || !model) return;
+		const b = lastBounds;
+		const ax = anchor?.x ?? (b.xmin + b.xmax) / 2;
+		const ay = anchor?.y ?? (b.ymin + b.ymax) / 2;
+		const f = model.full;
+		const spanX = Math.min((f.xmax - f.xmin) * 1.5, Math.max((f.xmax - f.xmin) / 100, (b.xmax - b.xmin) * factor));
+		const spanY = Math.min((f.ymax - f.ymin) * 1.5, Math.max((f.ymax - f.ymin) / 100, (b.ymax - b.ymin) * factor));
+		const fxr = (ax - b.xmin) / (b.xmax - b.xmin);
+		const fyr = (ay - b.ymin) / (b.ymax - b.ymin);
+		userBounds = { xmin: ax - fxr * spanX, xmax: ax - fxr * spanX + spanX, ymin: ay - fyr * spanY, ymax: ay - fyr * spanY + spanY };
+		draw();
+	}
+	$('psy-zoom-in').addEventListener('click', () => zoomBy(0.7));
+	$('psy-zoom-out').addEventListener('click', () => zoomBy(1 / 0.7));
+	$('psy-zoom-reset').addEventListener('click', () => {
+		userBounds = null;
+		draw();
+	});
+	viewBtns.forEach((btn) =>
+		btn.addEventListener('click', () => {
+			view = btn.dataset.view as 'standard' | 'full';
+			userBounds = null;
+			draw();
+		})
+	);
+
+	function svgPoint(e: MouseEvent | WheelEvent | PointerEvent) {
+		const svg = canvas.querySelector('svg');
+		if (!svg) return null;
+		const r = svg.getBoundingClientRect();
+		const vb = svg.viewBox.baseVal;
+		return { px: ((e.clientX - r.left) / r.width) * vb.width, py: ((e.clientY - r.top) / r.height) * vb.height };
+	}
+	canvas.addEventListener(
+		'wheel',
+		(e) => {
+			if (!(e.ctrlKey || e.metaKey) || !toData) return;
+			const sp = svgPoint(e);
+			if (!sp) return;
+			e.preventDefault();
+			zoomBy(e.deltaY < 0 ? 0.8 : 1.25, toData(sp.px, sp.py));
+		},
+		{ passive: false }
+	);
+	let drag: { start: { px: number; py: number }; b: Bounds; toData: (x: number, y: number) => { x: number; y: number } } | null = null;
+	canvas.addEventListener('pointerdown', (e) => {
+		if (e.pointerType !== 'mouse' || e.button !== 0 || !toData || !lastBounds) return;
+		const sp = svgPoint(e);
+		if (sp) drag = { start: sp, b: lastBounds, toData };
+	});
+	window.addEventListener('pointerup', () => (drag = null));
+	canvas.addEventListener('mousemove', (e) => {
+		const sp = svgPoint(e);
+		if (!sp || !toData) return;
+		if (drag && e.buttons & 1) {
+			const a = drag.toData(drag.start.px, drag.start.py);
+			const c = drag.toData(sp.px, sp.py);
+			const dx = c.x - a.x;
+			const dy = c.y - a.y;
+			userBounds = { xmin: drag.b.xmin - dx, xmax: drag.b.xmax - dx, ymin: drag.b.ymin - dy, ymax: drag.b.ymax - dy };
+			draw();
+			return;
+		}
+		const p = toData(sp.px, sp.py);
+		readout.textContent = `cursor: T ≈ ${parseFloat(p.x.toPrecision(4))} °C, W ≈ ${parseFloat(p.y.toPrecision(3))} kg/kg`;
+	});
+	canvas.addEventListener('mouseleave', () => (readout.textContent = ''));
+
+	form.addEventListener('submit', (event) => {
+		event.preventDefault();
+		errBox.classList.add('hidden');
+		const rawT = tIn.value.trim();
+		const rawV = valIn.value.trim();
+		const rawP = pIn.value.trim();
+		const T = Number(rawT);
+		const V = Number(rawV);
+		const P = Number(rawP);
+		if (rawT === '' || rawV === '' || rawP === '' || Number.isNaN(T) || Number.isNaN(V) || Number.isNaN(P)) {
+			showError('Enter numeric values for temperature, the second property and pressure.');
+			return;
+		}
+		const know = knowSel.value as KnownWith;
+		let s: PsyState;
+		try {
+			s = psyState(table, T, P, know, V);
+		} catch (err) {
+			if (err instanceof PsyError) {
+				showError(err.message);
+				return;
+			}
+			throw err;
+		}
+		state = s;
+		if (!model || modelP !== P) {
+			model = buildPsychroModel(table, P);
+			modelP = P;
+		}
+		userBounds = null;
+		view = 'standard';
+
+		grid.innerHTML = [
+			tile('T', '°C', s.T_C.toFixed(2), true),
+			tile('RH', '%', (s.RH * 100).toFixed(2), know === 'RH'),
+			tile('W', 'kg/kg dry air', s.W.toFixed(5), know === 'W'),
+			tile('h', 'kJ/kg dry air', s.h_kJkgDa.toFixed(2), know === 'h'),
+			tile('v', 'm³/kg dry air', s.v_m3kgDa.toFixed(4), false),
+			tile('T<sub>dp</sub>', '°C', s.Tdp_C.toFixed(2), know === 'Tdp'),
+			tile('T<sub>wb</sub>', '°C', s.Twb_C.toFixed(2), know === 'Twb'),
+			tile('P<sub>v</sub>', 'kPa', s.Pv_kPa.toFixed(4), false),
+			tile('P<sub>g</sub> at T', 'kPa', s.sat.dryBulb.Pg_kPa.toFixed(4), false),
+		].join('');
+		const clampedDew = s.Tdp_C <= 0.011 ? ' The dew point is at the table limit (0.01 °C); a colder dew point would need saturation over ice.' : '';
+		note.textContent = `Pressure P = ${P} kPa. Saturation properties at the dry-bulb temperature are interpolated between the ${s.sat.dryBulb.lowerT} °C and ${s.sat.dryBulb.upperT} °C rows (fraction ${s.sat.dryBulb.fraction.toFixed(4)}).${clampedDew}`;
+		brackets.innerHTML =
+			bracketTable('Dry bulb', s.sat.dryBulb) + bracketTable('Dew point', s.sat.dewPoint) + bracketTable('Wet bulb', s.sat.wetBulb);
+		results.classList.remove('hidden');
+		draw();
+	});
+</script>

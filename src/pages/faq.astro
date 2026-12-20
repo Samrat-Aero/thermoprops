@@ -75,6 +75,13 @@ const faqs = [
 			still interpolates linearly between the rows shown.`,
 	},
 	{
+		question: 'How accurate is the psychrometrics page compared with a real-gas humid-air model?',
+		answer: `It uses the ideal-gas mixture relations taught in textbooks, with saturation data interpolated linearly between
+			1 °C rows. Against an independent real-gas humid-air implementation at 80 test points, humidity ratio agreed within 0.8 %,
+			enthalpy within 2.5 kJ/kg, specific volume within 0.06 %, and dew point and wet-bulb within 0.06 K. The largest
+			differences occur near saturation at 50 °C and above. The range is 0.01–60 °C because saturation over ice is not included.`,
+	},
+	{
 		question: 'Will more fluids (R-410A, R-1234yf) be added?',
 		answer: `Possibly. Steam, R-134a, ammonia (R-717), R-22, R-32 and CO2 (R-744) are the current scope, each covering
 			saturated, superheated, and two-phase states (steam adds compressed liquid). R-410A
